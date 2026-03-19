@@ -72,7 +72,7 @@ class VMPackingEnv(gym.Env):
                 self.demand[self.current_step]],
                 dtype=np.float32)
         }
-        self.assignment = {}
+        self.assignment = None
         return self.state
     
     def _STEP(self, action):
@@ -133,7 +133,7 @@ class VMPackingEnv(gym.Env):
         return self._STEP(action)
 
     def reset(self):
-        return self._RESET()
+        self._RESET()
 
 class TempVMPackingEnv(VMPackingEnv):
     '''
