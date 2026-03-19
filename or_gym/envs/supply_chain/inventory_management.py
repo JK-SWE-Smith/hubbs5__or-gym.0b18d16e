@@ -83,10 +83,10 @@ class InvManagementMasterEnv(gym.Env):
         self.seed_int = 0
         self.user_D = np.zeros(self.periods)
         self._max_rewards = 2000
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-        
+    
         # input parameters
         try:
             self.init_inv = np.array(list(self.I0))
@@ -98,10 +98,6 @@ class InvManagementMasterEnv(gym.Env):
         self.demand_cost = np.array(self.k)
         self.holding_cost = np.append(self.h,0) # holding cost at last stage is 0
         try:
-            self.supply_capacity = np.array(list(self.c))
-        except:
-            self.supply_capacity = np.array([self.c])
-        try:
             self.lead_time = np.array(list(self.L))
         except:
             self.lead_time = np.array([self.L])
@@ -110,7 +106,7 @@ class InvManagementMasterEnv(gym.Env):
         self.num_stages = len(self.init_inv) + 1
         m = self.num_stages
         lt_max = self.lead_time.max()
-        
+    
         #  parameters
         #  dictionary with options for demand distributions
         distributions = {1:poisson,
@@ -121,10 +117,6 @@ class InvManagementMasterEnv(gym.Env):
 
         # check inputs
         assert np.all(self.init_inv) >=0, "The initial inventory cannot be negative"
-        try:
-            assert self.num_periods > 0, "The number of periods must be positive. Num Periods = {}".format(self.num_periods)
-        except TypeError:
-            print('\n{}\n'.format(self.num_periods))
         assert np.all(self.unit_price >= 0), "The sales prices cannot be negative."
         assert np.all(self.unit_cost >= 0), "The procurement costs cannot be negative."
         assert np.all(self.demand_cost >= 0), "The unfulfilled demand costs cannot be negative."
@@ -144,17 +136,17 @@ class InvManagementMasterEnv(gym.Env):
         else:
             assert len(self.user_D) == self.num_periods, "The length of the user specified distribution is not equal to the number of periods."
         assert (self.alpha>0) & (self.alpha<=1), "alpha must be in the range (0,1]."
-        
+    
         # select distribution
         self.demand_dist = distributions[self.dist]  
-        
+    
         # set random generation seed (unless using user demands)
         if self.dist < 5:
             self.seed(self.seed_int)
 
         # intialize
         self.reset()
-        
+    
         # action space (reorder quantities for each stage; list)
         # An action is defined for every stage (except last one)
         # self.action_space = gym.spaces.Tuple(tuple(
