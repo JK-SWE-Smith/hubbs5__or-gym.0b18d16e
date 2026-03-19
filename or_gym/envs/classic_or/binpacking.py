@@ -206,13 +206,14 @@ class BinPackingPP0(BinPackingEnv):
     Env Registration: BinPacking-v2
     '''
     def __init__(self, *args, **kwargs):
-        super().__init__()
-        self.item_probs = [0.75, 0.25]
-        assign_env_config(self, kwargs)
-        self._build_obs_space()
-        self._check_settings()
-        self.seed()
-        self.state = self.reset()
+            super().__init__()
+            self.item_sizes = np.arange(1, 10)
+            self.item_probs = [0.06, 0.11, 0.11, 0.22, 0, 0.11, 0.06, 0, 0.33]
+            assign_env_config(self, kwargs)
+            self._build_obs_space()
+            self._check_settings()
+            self.seed()
+            self.state = self.reset()
 
 class BinPackingPP1(BinPackingPP0):
     '''
