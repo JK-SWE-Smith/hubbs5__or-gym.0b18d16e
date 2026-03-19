@@ -192,7 +192,7 @@ class BinPackingLW1(BinPackingEnv):
         super().__init__()
         self.bin_capacity = 100
         self.item_probs = [0.14, 0.1, 0.06, 0.13, 0.11, 0.13, 0.03, 0.11, 0.19]
-        self.item_sizes = np.arange(1, 10)
+        self.item_sizes = np.arange(0, 10)
         self.step_limit = 1000
         assign_env_config(self, kwargs)
         self._build_obs_space()
