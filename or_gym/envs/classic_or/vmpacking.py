@@ -102,32 +102,14 @@ class VMPackingEnv(gym.Env):
         return self.state, reward, done, {}
     
     def update_state(self, pm_state):
-        # Make action selection impossible if the PM would exceed capacity
-        step = self.current_step if self.current_step < self.step_limit else self.step_limit-1
-        data_center = np.vstack([pm_state, self.demand[step]], dtype=np.float32)
         data_center = np.where(data_center>1,1,data_center) # Fix rounding errors
         self.state["state"] = data_center
         self.state["action_mask"] = np.ones(self.n_pms, dtype=np.uint8)
-        self.state["avail_actions"] = np.ones(self.n_pms, dtype=np.uint8)
         if self.mask:
             action_mask = (pm_state[:, 1:] + self.demand[step, 1:]) <= 1
-            self.state["action_mask"] = (action_mask.sum(axis=1)==2).astype(np.uint8)
 
     def sample_action(self):
         return self.action_space.sample()
-
-    def generate_demand(self):
-        n = self.step_limit
-        # From Azure data
-        mem_probs = np.array([0.12 , 0.165, 0.328, 0.287, 0.064, 0.036])
-        mem_bins = np.array([0.02857143, 0.05714286, 0.11428571, 0.45714286, 0.91428571,
-           1.]) # Normalized bin sizes
-        mu_cpu = 16.08
-        sigma_cpu = 1.26
-        cpu_demand = np.random.normal(loc=mu_cpu, scale=sigma_cpu, size=n)
-        cpu_demand = np.where(cpu_demand<=0, mu_cpu, cpu_demand) # Ensure demand isn't negative
-        mem_demand = np.random.choice(mem_bins, p=mem_probs, size=n)
-        return np.vstack([np.arange(n)/n, cpu_demand/100, mem_demand]).T
 
     def step(self, action):
         return self._STEP(action)
