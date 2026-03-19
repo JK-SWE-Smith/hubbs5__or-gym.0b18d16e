@@ -245,16 +245,8 @@ class BinaryKnapsackEnv(KnapsackEnv):
             self.item_values,
             self.item_limits
         ], dtype=np.int32)
-        state = np.hstack([
-            state_items, 
-            np.array([[self.max_weight],
-                      [self.current_weight], 
-                      [0] # Serves as place holder
-                ])
-        ], dtype=np.int32)
         if self.mask:
             mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
-            mask = np.where(self.item_limits > 0, mask, 0)
             self.state = {
                 "action_mask": mask,
                 "avail_actions": np.ones(self.N, dtype=np.uint8),
