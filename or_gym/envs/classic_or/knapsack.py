@@ -325,7 +325,7 @@ class BoundedKnapsackEnv(KnapsackEnv):
         assign_env_config(self, kwargs)
 
         obs_space = spaces.Box(
-            0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
+            0, self.max_weight, shape=(3, self.N), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
                 "action_mask": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),

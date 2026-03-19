@@ -14,7 +14,7 @@ BIG_NEG_REWARD = -100
 BIG_POS_REWARD = 10
 
 class BinPackingEnv(gym.Env):
-    '''
+    """
     Small Bin Packing with Bounded Waste
     Env Registration: BinPacking-v0
 
@@ -56,131 +56,296 @@ class BinPackingEnv(gym.Env):
     Episode Termination:
         When invalid action is selected (e.g. attempt to place item in non-existent
         bin), bin limits are exceeded, or step limit is reached.
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
-        self.bin_capacity = 9
-        self.item_sizes = [2, 3]
-        self.item_probs = [0.8, 0.2]
-        self.step_count = 0
-        self.step_limit = 100
-        self.mask = False
+        """Initialize the Bin Packing environment."""
+        # Assign environment configuration from kwargs
         assign_env_config(self, kwargs)
+        
+        # Set default parameters
+        self.bin_capacity = getattr(self, 'bin_capacity', 10)
+        self.item_probs = getattr(self, 'item_probs', [1.0])
+        self.item_sizes = getattr(self, 'item_sizes', np.arange(1, len(self.item_probs) + 1))
+        self.step_limit = getattr(self, 'step_limit', 100)
+        self.mask = getattr(self, 'mask', False)
+        
+        # Build observation space
         self._build_obs_space()
+        
+        # Check settings
         self._check_settings()
+        
+        # Seed for reproducibility
         self.seed()
+        
+        # Initialize state
         self.state = self.reset()
-        
+
     def _STEP(self, action):
-        done = False
-        if action >= self.bin_capacity:
-            raise ValueError('{} is an invalid action. Must be between {} and {}'.format(
-                action, 0, self.bin_capacity))
-        elif action > (self.bin_capacity - self.item_size):
-            # Bin overflows
-            reward = BIG_NEG_REWARD - self.waste
-            done = True
-        elif action == 0:
-            # Create new bin
-            self.bin_levels[self.item_size] += 1
-            self.waste = self.bin_capacity - self.item_size
-            reward = -1 * self.waste
-        elif self.bin_levels[action] == 0:
-            # Can't insert item into non-existent bin
-            reward = BIG_NEG_REWARD - self.waste
-            done = True
-        else:
-            if action + self.item_size == self.bin_capacity:
-                self.num_full_bins += 1
-            else:
-                self.bin_levels[action + self.item_size] += 1
-            self.waste = -self.item_size
-            reward = -1 * self.waste
+        """Execute one step in the environment.
+        
+        Args:
+            action: Integer action (0 = new bin, 1+ = place in bin at level action-1)
             
-            self.bin_levels[action] -= 1
+        Returns:
+            state: New state
+            reward: Reward for the action
+            done: Whether episode is finished
+            info: Additional information
+        """
+        done = False
+        info = {}
         
-        self.total_reward += reward
+        # Get current item size
+        item_size = self.current_item_size
         
-        self.step_count += 1 
+        # Action 0: Open a new bin and place item
+        if action == 0:
+            # Place item in new bin
+            self.bins.append(item_size)
+            # Reward is negative waste (bin_capacity - item_size)
+            reward = -(self.bin_capacity - item_size)
+        else:
+            # Action corresponds to bin index (action 1 = bin 0, action 2 = bin 1, etc.)
+            bin_idx = action - 1
+            
+            # Check if bin exists
+            if bin_idx >= len(self.bins):
+                # Invalid action - bin doesn't exist
+                reward = BIG_NEG_REWARD
+                done = True
+                info['error'] = 'Invalid action: bin does not exist'
+                return self._update_state(), reward, done, info
+            
+            # Check if item fits in bin
+            current_load = self.bins[bin_idx]
+            if current_load + item_size > self.bin_capacity:
+                # Item doesn't fit
+                reward = BIG_NEG_REWARD
+                done = True
+                info['error'] = 'Item does not fit in bin'
+                return self._update_state(), reward, done, info
+            
+            # Place item in bin
+            self.bins[bin_idx] += item_size
+            # Reward is negative waste
+            reward = -(self.bin_capacity - self.bins[bin_idx])
         
+        # Increment step counter
+        self.step_count += 1
+        
+        # Check if step limit reached
         if self.step_count >= self.step_limit:
             done = True
+            info['terminated'] = 'Step limit reached'
         
-        self.state = self._update_state()
+        # Get next item
+        self.get_item()
         
-        return self.state, reward, done, {}
+        # Update state
+        state = self._update_state()
+        
+        return state, reward, done, info
 
     def _update_state(self):
-        self.item_size = self.get_item()
-        state = np.array(self.bin_levels + [self.item_size], dtype=np.uint32)
-        if self.mask:
-            state_dict = {
-                'state': state,
-                'avail_actions': np.ones(self.bin_capacity, dtype=np.uint8)}
-            # Mask actions for closed bins
-            mask = np.ones(self.bin_capacity, dtype=np.uint8) * np.array(state[:-1])
-            # Mask actions where packing would exceed capacity
-            overflow = self.bin_capacity - self.item_size
-            mask[overflow+1:] = 0
-            # Ensure open new bin is available
-            mask[0] = 1
-            state_dict['action_mask'] = mask
-            return state_dict
-        else:
-            return state
-    
-    def get_item(self):
-        return np.random.choice(self.item_sizes, p=self.item_probs)
+        """Update and return the current state.
         
+        Returns:
+            state: Current state (either dict with mask or simple array)
+        """
+        if self.mask:
+            # Build state with mask
+            state = self._get_obs_masked()
+        else:
+            # Build simple state
+            state = self._get_obs()
+        
+        return state
+
+    def _get_obs(self):
+        """Get observation without mask.
+        
+        Returns:
+            obs: Array where first bin_capacity+1 elements are bin counts,
+                 last element is current item size
+        """
+        # Count bins at each load level
+        bin_counts = np.zeros(self.bin_capacity + 1, dtype=np.float32)
+        for load in self.bins:
+            if load <= self.bin_capacity:
+                bin_counts[load] += 1
+        
+        # Add current item size as last element
+        obs = np.append(bin_counts, self.current_item_size)
+        
+        return obs
+
+    def _get_obs_masked(self):
+        """Get observation with action mask.
+        
+        Returns:
+            obs: Dict with 'state', 'action_mask', and 'avail_actions'
+        """
+        # Get base observation
+        state = self._get_obs()
+        
+        # Build action mask
+        # Action 0 is always valid (can always open new bin)
+        # Actions 1+ are valid only if item fits in corresponding bin
+        n_bins = len(self.bins)
+        action_mask = np.zeros(n_bins + 1, dtype=np.int8)
+        action_mask[0] = 1  # Can always open new bin
+        
+        item_size = self.current_item_size
+        for i, load in enumerate(self.bins):
+            if load + item_size <= self.bin_capacity:
+                action_mask[i + 1] = 1
+        
+        # Available actions are 0 to n_bins
+        avail_actions = np.arange(n_bins + 1, dtype=np.int32)
+        
+        obs = {
+            'state': state,
+            'action_mask': action_mask,
+            'avail_actions': avail_actions
+        }
+        
+        return obs
+
+    def get_item(self):
+        """Get a new random item based on item probabilities."""
+        self.current_item_size = self.np_random.choice(
+            self.item_sizes, p=self.item_probs
+        )
+
     def sample_action(self):
-        return self.action_space.sample()
-    
+        """Sample a random valid action.
+        
+        Returns:
+            action: Random valid action
+        """
+        if self.mask:
+            obs = self._get_obs_masked()
+            valid_actions = obs['avail_actions'][obs['action_mask'] == 1]
+            return self.np_random.choice(valid_actions)
+        else:
+            # Random action between 0 and number of bins
+            n_bins = len(self.bins)
+            return self.np_random.randint(0, n_bins + 1)
+
     def _RESET(self):
-        self.current_weight = 0
-        self.step_count = 0        
-        self.num_full_bins = 0
-        self.total_reward = 0
-        self.waste = 0
-        self.bin_levels = [0] * self.bin_capacity
-        self.item_size = self.get_item()
-        self.state = self._update_state()
-        return self.state
+        """Reset the environment to initial state.
+        
+        Returns:
+            state: Initial state
+        """
+        # Reset bins
+        self.bins = []
+        
+        # Reset step count
+        self.step_count = 0
+        
+        # Get first item
+        self.get_item()
+        
+        # Update and return state
+        state = self._update_state()
+        
+        return state
 
     def _build_obs_space(self):
+        """Build the observation space."""
         if self.mask:
+            # Dict observation space with mask
+            # State: bin_capacity + 1 counts + 1 item size = bin_capacity + 2
+            state_space = spaces.Box(
+                low=0, 
+                high=self.step_limit, 
+                shape=(self.bin_capacity + 2,), 
+                dtype=np.float32
+            )
+            
+            # Action mask: 0 to n_bins (dynamic, but we set a reasonable max)
+            # We'll use bin_capacity + 1 as the max number of actions
+            action_mask_space = spaces.Box(
+                low=0, 
+                high=1, 
+                shape=(self.bin_capacity + 1,), 
+                dtype=np.int8
+            )
+            
+            # Available actions
+            avail_actions_space = spaces.Box(
+                low=0, 
+                high=self.bin_capacity + 1, 
+                shape=(self.bin_capacity + 1,), 
+                dtype=np.int32
+            )
+            
             self.observation_space = spaces.Dict({
-                'action_mask': spaces.Box(0, 1, 
-                    shape=(self.bin_capacity,),
-                    dtype=np.uint8),
-                'avail_actions': spaces.Box(0, 1, 
-                    shape=(self.bin_capacity,),
-                    dtype=np.uint8),
-                'state': spaces.Box(
-                    low=np.array([0] * (1 + self.bin_capacity)),
-                    high=np.array([self.step_limit] * self.bin_capacity +
-                        [max(self.item_sizes)]),
-                    dtype=np.uint32)
+                'state': state_space,
+                'action_mask': action_mask_space,
+                'avail_actions': avail_actions_space
             })
         else:
+            # Simple discrete observation space
+            # bin_capacity + 1 bin counts + 1 item size = bin_capacity + 2
             self.observation_space = spaces.Box(
-                low=np.array([0] * (1 + self.bin_capacity)),
-                high=np.array([self.step_limit] * self.bin_capacity + 
-                    [max(self.item_sizes)]),
-                dtype=np.uint32)
+                low=0, 
+                high=self.step_limit, 
+                shape=(self.bin_capacity + 2,), 
+                dtype=np.float32
+            )
         
-        self.action_space = spaces.Discrete(self.bin_capacity)
+        # Action space: 0 (new bin) to n_bins (place in bin n_bins-1)
+        # We set max to bin_capacity + 1 to handle dynamic number of bins
+        self.action_space = spaces.Discrete(self.bin_capacity + 1)
 
     def _check_settings(self):
-        # Ensure setting sizes and probs are correct at initialization
-        assert sum(self.item_probs) == 1, 'Item probabilities do not sum to 1.'
-        assert len(self.item_probs) == len(self.item_sizes), \
-            'Dimension mismatch between item probabilities' + \
-                ' ({}) and sizes ({})'.format(
-                len(self.item_probs), len(self.item_sizes))
+        """Check that environment settings are valid."""
+        # Check item_probs sums to 1
+        if abs(sum(self.item_probs) - 1.0) > 1e-6:
+            raise ValueError(f"item_probs must sum to 1, got {sum(self.item_probs)}")
+        
+        # Check item_sizes and item_probs have same length
+        if len(self.item_sizes) != len(self.item_probs):
+            raise ValueError(
+                f"item_sizes and item_probs must have same length, "
+                f"got {len(self.item_sizes)} and {len(self.item_probs)}"
+            )
+        
+        # Check all item sizes are valid
+        for size in self.item_sizes:
+            if size <= 0 or size > self.bin_capacity:
+                raise ValueError(
+                    f"Item size {size} must be between 1 and bin_capacity {self.bin_capacity}"
+                )
+        
+        # Check step_limit is positive
+        if self.step_limit <= 0:
+            raise ValueError(f"step_limit must be positive, got {self.step_limit}")
 
     def reset(self):
+        """Reset the environment.
+        
+        Returns:
+            state: Initial state
+        """
         return self._RESET()
 
     def step(self, action):
+        """Take a step in the environment.
+        
+        Args:
+            action: Action to take
+            
+        Returns:
+            observation: New observation
+            reward: Reward received
+            done: Whether episode is finished
+            info: Additional information
+        """
         return self._STEP(action)
 
 class BinPackingLW1(BinPackingEnv):
