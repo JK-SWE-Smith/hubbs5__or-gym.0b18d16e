@@ -105,15 +105,14 @@ class NewsvendorEnv(gym.Env):
         return self.state, reward, done, {}
 
     def _RESET(self):
-        # Randomize costs
         self.price = max(1, np.random.rand() * self.p_max)
         self.cost = max(1, np.random.rand() * self.price)
         self.h = np.random.rand() * min(self.cost, self.h_max)
         self.k = np.random.rand() * self.k_max
         self.mu = np.random.rand() * self.mu_max
         self.state = np.zeros(self.obs_dim, dtype=np.float32)
-        self.state[:5] = np.array([self.price, self.cost, self.h,
-            self.k, self.mu])
+        self.state[:5] = np.array([self.price, self.cost, self.k,
+            self.h, self.mu])
 
         self.step_count = 0
 
