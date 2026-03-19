@@ -172,21 +172,24 @@ class VehicleRoutingEnv(gym.Env):
             self.reward += self.order_dict[order_idx]['Value'] / 3
 
     def pickup_order(self, action):
+        """TODO: Implement this function"""
         order_idx = action - self.max_orders - 1
         if order_idx not in self.order_dict.keys():
             # Invalid action, do nothing
             pass
-        else:
-            restaurant = self.order_dict[order_idx]['RestaurantID']
-            restaurant_loc = self.restaurant_loc[restaurant]
+        elif self.order_dict[order_idx]['Status'] == 2:
+            # Get the restaurant location for this order
+            restaurant_id = self.order_dict[order_idx]['RestaurantID']
+            restaurant_loc = self.restaurant_loc[restaurant_id]
+            # Go to the restaurant
             self._go_to_destination(restaurant_loc)
             self.reward -= self.penalty_per_move
-            # Movement and pickup can occur during same time step
-            if self.order_dict[order_idx]['Status'] == 2 and self.driver_loc[0] == restaurant_loc[0] and self.driver_loc[1] == restaurant_loc[1]:
-                if self.vehicle_load < self.vehicle_capacity:
-                    self.order_dict[order_idx]['Status'] = 3
-                    self.vehicle_load += 1
-                    self.reward += self.order_dict[order_idx]['Value'] / 3
+            # Update order status to picked up
+            self.order_dict[order_idx]['Status'] = 3
+            # Increase vehicle load
+            self.vehicle_load += 1
+            # Add reward for picking up
+            self.reward += self.order_dict[order_idx]['Value'] / 3
 
     def deliver_order(self, action):
         order_idx = action - 2 * self.max_orders - 1
