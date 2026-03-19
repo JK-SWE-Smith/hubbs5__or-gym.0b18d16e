@@ -47,37 +47,46 @@ class KnapsackEnv(gym.Env):
     _collected_items = []
     
     def __init__(self, *args, **kwargs):
-        # Generate data with consistent random seed to ensure reproducibility
-        self.N = 200
-        self.max_weight = 200
-        self.current_weight = 0
-        self._max_reward = 10000
-        self.mask = True
-        self.seed = 0
-        self.item_numbers = np.arange(self.N)
-        self.item_weights = np.random.randint(1, 100, size=self.N)
-        self.item_values = np.random.randint(0, 100, size=self.N)
-        self.over_packed_penalty = 0
-        self.randomize_params_on_reset = False
-        self._collected_items.clear()
-        # Add env_config, if any
-        assign_env_config(self, kwargs)
-        self.set_seed()
-
-        obs_space = spaces.Box(
-            0, self.max_weight, shape=(2*self.N + 1,), dtype=np.int32)
-        self.action_space = spaces.Discrete(self.N)
-        if self.mask:
-            self.observation_space = spaces.Dict({
-                "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
-                "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
-                "state": obs_space
-                })
-        else:
-            self.observation_space = spaces.Box(
-                0, self.max_weight, shape=(2, self.N + 1), dtype=np.int32)
+            """TODO: Implement this function"""
+            # Set default parameters
+            self.N = 200  # Number of items
+            self.max_weight = 1000  # Maximum weight capacity
+            self.mask = True  # Use action masking
+            self.over_packed_penalty = 0  # Penalty for over-packing
+            self.randomize_params_on_reset = False  # Whether to randomize params on reset
         
-        self.reset()
+            # Assign environment configuration from kwargs
+            assign_env_config(self, kwargs)
+        
+            # Generate item weights and values
+            self.item_weights = np.random.randint(1, 100, size=self.N)
+            self.item_values = np.random.randint(0, 100, size=self.N)
+        
+            # Item numbers for sampling
+            self.item_numbers = np.arange(self.N)
+        
+            # Initialize current weight
+            self.current_weight = 0
+        
+            # Set up observation space
+            if self.mask:
+                self.observation_space = spaces.Dict({
+                    "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
+                    "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
+                    "state": spaces.Box(0, self.max_weight, shape=(2 * self.N + 1,), dtype=np.int32)
+                })
+            else:
+                self.observation_space = spaces.Box(
+                    0, self.max_weight, shape=(2, self.N + 1), dtype=np.int32)
+        
+            # Set up action space
+            self.action_space = spaces.Discrete(self.N)
+        
+            # Initialize state
+            self._update_state()
+        
+            # Set seed for reproducibility
+            self.seed()
         
     def _STEP(self, item):
         # Check that item will fit
@@ -315,25 +324,24 @@ class BoundedKnapsackEnv(KnapsackEnv):
         Full knapsack or selection that puts the knapsack over the limit.
     '''
     def __init__(self, *args, **kwargs):
-        self.N = 200
-        self.item_limits_init = np.random.randint(1, 10, size=self.N, dtype=np.int32)
-        self.item_limits = self.item_limits_init.copy()
         super().__init__()
-        self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
-        self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
-
+        # Initialize item limits (bounded - each item can be selected a limited number of times)
+        self.item_limits = np.random.randint(1, 10, size=self.N)
+        self.item_limits_init = self.item_limits.copy()
         assign_env_config(self, kwargs)
 
         obs_space = spaces.Box(
             0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
-                "action_mask": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
-                "avail_actions": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
+                "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
+                "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
                 "state": obs_space
             })
         else:
             self.observation_space = obs_space
+
+        self.reset()
         
     def _STEP(self, item):
         # Check item limit
