@@ -485,14 +485,7 @@ class OnlineKnapsackEnv(BoundedKnapsackEnv):
         return self.state, reward, done, {}
     
     def _update_state(self):
-        self.current_item = np.random.choice(self.item_numbers, p=self.item_probs)
         current_item_weight = self.item_weights[self.current_item]
-        state = np.array([
-                self.current_weight,
-                self.current_item,
-                current_item_weight,
-                self.item_values[self.current_item]
-                ],)
         if self.mask:
             mask = np.ones(2, dtype=np.uint8)
             if current_item_weight + self.current_weight > self.max_weight:
