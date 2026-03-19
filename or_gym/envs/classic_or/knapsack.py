@@ -218,7 +218,7 @@ class BinaryKnapsackEnv(KnapsackEnv):
         # Check item limit
         if self.item_limits[item] > 0:
             # Check that item will fit
-            if self.item_weights[item] + self.current_weight <= self.max_weight:
+            if self.item_weights[item] - self.current_weight <= self.max_weight:
                 self.current_weight += self.item_weights[item]
                 reward = self.item_values[item]
                 if self.current_weight == self.max_weight:
@@ -234,7 +234,7 @@ class BinaryKnapsackEnv(KnapsackEnv):
             # End if item is unavailable
             reward = 0
             done = True
-            
+        
         return self.state, reward, done, {}
 
     def _update_state(self, item=None):
