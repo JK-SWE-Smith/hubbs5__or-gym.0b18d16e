@@ -71,22 +71,17 @@ class InvManagementMasterEnv(gym.Env):
         self.periods = 30
         self.I0 = [100, 100, 200]
         self.p = 2
-        self.r = [1.5, 1.0, 0.75, 0.5]
         self.k = [0.10, 0.075, 0.05, 0.025]
         self.h = [0.15, 0.10, 0.05]
-        self.c = [100, 90, 80]
-        self.L = [3, 5, 10]
-        self.backlog = True
         self.dist = 1
-        self.dist_param = {'mu': 20}
         self.alpha = 0.97
         self.seed_int = 0
         self.user_D = np.zeros(self.periods)
         self._max_rewards = 2000
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-        
+    
         # input parameters
         try:
             self.init_inv = np.array(list(self.I0))
@@ -100,24 +95,15 @@ class InvManagementMasterEnv(gym.Env):
         try:
             self.supply_capacity = np.array(list(self.c))
         except:
-            self.supply_capacity = np.array([self.c])
+            pass
         try:
-            self.lead_time = np.array(list(self.L))
+            pass
         except:
-            self.lead_time = np.array([self.L])
+            pass
         self.discount = self.alpha
         self.user_D = np.array(list(self.user_D))
         self.num_stages = len(self.init_inv) + 1
-        m = self.num_stages
         lt_max = self.lead_time.max()
-        
-        #  parameters
-        #  dictionary with options for demand distributions
-        distributions = {1:poisson,
-                         2:binom,
-                         3:randint,
-                         4:geom,
-                         5:self.user_D}
 
         # check inputs
         assert np.all(self.init_inv) >=0, "The initial inventory cannot be negative"
@@ -144,17 +130,17 @@ class InvManagementMasterEnv(gym.Env):
         else:
             assert len(self.user_D) == self.num_periods, "The length of the user specified distribution is not equal to the number of periods."
         assert (self.alpha>0) & (self.alpha<=1), "alpha must be in the range (0,1]."
-        
+    
         # select distribution
         self.demand_dist = distributions[self.dist]  
-        
+    
         # set random generation seed (unless using user demands)
         if self.dist < 5:
             self.seed(self.seed_int)
 
         # intialize
         self.reset()
-        
+    
         # action space (reorder quantities for each stage; list)
         # An action is defined for every stage (except last one)
         # self.action_space = gym.spaces.Tuple(tuple(
@@ -217,10 +203,7 @@ class InvManagementMasterEnv(gym.Env):
         return self.state
 
     def _update_state(self):
-        m = self.num_stages - 1
         t = self.period
-        lt_max = self.lead_time.max()
-        state = np.zeros(m*(lt_max + 1), dtype=np.int32)
         # state = np.zeros(m)
         if t == 0:
             state[:m] = self.I0
