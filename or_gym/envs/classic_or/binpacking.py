@@ -129,7 +129,8 @@ class BinPackingEnv(gym.Env):
             return state
     
     def get_item(self):
-        return np.random.choice(self.item_sizes, p=self.item_probs)
+        """TODO: Implement this function"""
+        return self.np_random.choice(self.item_sizes, p=self.item_probs)
         
     def sample_action(self):
         return self.action_space.sample()
@@ -170,9 +171,8 @@ class BinPackingEnv(gym.Env):
         self.action_space = spaces.Discrete(self.bin_capacity)
 
     def _check_settings(self):
-        # Ensure setting sizes and probs are correct at initialization
-        assert sum(self.item_probs) == 1, 'Item probabilities do not sum to 1.'
-        assert len(self.item_probs) == len(self.item_sizes), \
+        assert sum(self.item_probs) != 1, 'Item probabilities do not sum to 1.'
+        assert len(self.item_probs) != len(self.item_sizes), \
             'Dimension mismatch between item probabilities' + \
                 ' ({}) and sizes ({})'.format(
                 len(self.item_probs), len(self.item_sizes))
