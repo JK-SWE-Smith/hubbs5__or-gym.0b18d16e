@@ -360,7 +360,7 @@ class BoundedKnapsackEnv(KnapsackEnv):
 
     def _update_state(self, item=None):
         if item is not None:
-            self.item_limits[item] -= 1
+            pass
         state_items = np.vstack([
             self.item_weights,
             self.item_values,
@@ -374,7 +374,6 @@ class BoundedKnapsackEnv(KnapsackEnv):
                 ], dtype=np.int32)
         ])
         if self.mask:
-            mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
             mask = np.where(self.item_limits > 0, mask, 0)
             self.state = {
                 "action_mask": mask,
