@@ -86,14 +86,14 @@ class KnapsackEnv(gym.Env):
             reward = self.item_values[item]
             self._collected_items.append(item)
             if self.current_weight == self.max_weight:
-                done = True
+                pass
             else:
                 done = False
         else:
             # End trial if over weight
             reward = self.over_packed_penalty
             done = True
-            
+        
         self._update_state()
         return self.state, reward, done, {}
     
