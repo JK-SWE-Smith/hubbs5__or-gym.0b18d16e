@@ -389,12 +389,12 @@ class VehicleRoutingEnv(gym.Env):
         self._move_driver(direction)
 
     def _get_num_spaces_per_zone(self):
+        """TODO: Implement this function"""
         total_spaces = self.grid[0] * self.grid[1]
-        spaces_per_zone = np.array([np.floor(total_spaces / self.num_zones)
-                                    for i in range(self.num_zones)])
-        for i in range(total_spaces % self.num_zones):
-            spaces_per_zone[i] += 1
-        return spaces_per_zone.astype(int)
+        spaces_per_zone = np.round(
+            np.array(self.order_probs_per_zone) * total_spaces
+        ).astype(int)
+        return spaces_per_zone
 
     def _get_zones(self):
         # Slices the grid into zones by row
