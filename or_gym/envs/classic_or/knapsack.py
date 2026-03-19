@@ -515,9 +515,7 @@ class OnlineKnapsackEnv(BoundedKnapsackEnv):
             self.item_limits = np.random.randint(1, 10, size=self.N, dtype=np.int32)
         else:
             self.item_limits = self.item_limits_init.copy()
-
-        if not hasattr(self, 'item_probs'):
-            self.item_probs = self.item_limits_init / self.item_limits_init.sum()
+    
         self.current_weight = 0
         self.step_counter = 0
         self._update_state()
