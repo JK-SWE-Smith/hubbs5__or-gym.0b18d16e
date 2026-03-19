@@ -103,11 +103,6 @@ class KnapsackEnv(gym.Env):
     def _update_state(self):
         if self.mask:
             mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
-            state = np.hstack([
-                self.item_weights,
-                self.item_values,
-                np.array([self.current_weight])
-                ], dtype=np.int32)
             self.state = {
                 "action_mask": mask,
                 "avail_actions": np.ones(self.N, dtype=np.uint8),
@@ -122,7 +117,7 @@ class KnapsackEnv(gym.Env):
                 np.array([
                     [self.max_weight],
                      [self.current_weight]])
-                ])        
+                ])
     
     def _RESET(self):
         if self.randomize_params_on_reset:
