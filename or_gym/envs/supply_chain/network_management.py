@@ -360,113 +360,157 @@ class NetInvMgmtMasterEnv(gym.Env):
         self.state = np.hstack([demand, inventory, pipeline])
     
     def _STEP(self, action):
-        '''
+        """
         Take a step in time in the multiperiod inventory management problem.
         action = number of units to request from each supplier.
             dictionary: keys are (supplier, purchaser) tuples
                         values are number of units requested from supplier
                         dimension = len(reorder_links) (number of edges joining all nodes, 
                                                         except market nodes)
-        '''
+        """
         t = self.period
-        if type(action) != dict: # convert to dict if a list was given
-            action = {key: action[i] for i, key in enumerate(self.reorder_links)}
+    
+        # Convert action to dict if it's an array
+        if isinstance(action, np.ndarray):
+            action = {link: max(0, action[i]) for i, link in enumerate(self.reorder_links)}
+    
+        # Step 1: Receive incoming shipments from pipeline
+        for link in self.reorder_links:
+            supplier, requester = link
+            lead_time = self.graph.edges[link].get('L', 0)
         
-        # Place Orders
-        for key in action.keys():
-            request = round(max(action[key],0)) # force to integer value
-            supplier = key[0]
-            purchaser = key[1]
-            if supplier in self.rawmat:
-                self.R.loc[t,(supplier, purchaser)] = request # accept request since supply is unlimited
-                self.S.loc[t,(supplier, purchaser)] = request
-            elif supplier in self.distrib:
-                X_supplier = self.X.loc[t,supplier] # request limited by available inventory at beginning of period
-                self.R.loc[t,(supplier, purchaser)] = min(request, X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, X_supplier)
-            elif supplier in self.factory:
-                C = self.graph.nodes[supplier]['C'] # supplier capacity
-                v = self.graph.nodes[supplier]['v'] # supplier yield
-                X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
-                self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-            
-        #Receive deliveries and update inventories
-        for j in self.main_nodes:
-            #update pipeline inventories
-            incoming = []
-            for k in self.graph.predecessors(j):
-                L = self.graph.edges[(k,j)]['L'] #extract lead time
-                if t - L >= 0: #check if delivery has arrived
-                    delivery = self.R.loc[t-L,(k,j)]
-                else:
-                    delivery = 0
-                incoming += [delivery] #update incoming material
-                self.Y.loc[t+1,(k,j)] = self.Y.loc[t,(k,j)] - delivery + self.R.loc[t,(k,j)]
-
-            #update on-hand inventory
-            if 'v' in self.graph.nodes[j]: #extract production yield
-                v = self.graph.nodes[j]['v']
+            # Get receipts from orders placed lead_time periods ago
+            if t - lead_time >= 0:
+                receipts = self.R.loc[t - lead_time, link]
             else:
-                v = 1
-            outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
-            self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
-            
-        # demand is realized
-        for j in self.retail:
-            for k in self.market:
-                #read user specified demand. if all zeros, use demand_dist instead.
-                Demand = self.graph.edges[(j,k)]['user_D']
-                if np.sum(Demand) > 0:
-                    self.D.loc[t,(j,k)] = Demand[t]
-                else:
-                    Demand = self.graph.edges[(j,k)]['demand_dist']
-                    self.D.loc[t,(j,k)] = Demand.rvs(
-                        **self.graph.edges[(j,k)]['dist_param'])
-                if self.backlog and t >= 1:
-                    D = self.D.loc[t,(j,k)] + self.U.loc[t-1,(j,k)]
-                else:
-                    D = self.D.loc[t,(j,k)]
-                #satisfy demand up to available level
-                X_retail = self.X.loc[t+1,j] #get inventory at retail before demand was realized
-                self.S.loc[t,(j,k)] = min(D, X_retail) #perform sale
-                self.X.loc[t+1,j] -= self.S.loc[t,(j,k)] #update inventory
-                self.U.loc[t,(j,k)] = D - self.S.loc[t,(j,k)] #update unfulfilled orders
-
-        # calculate profit
-        for j in self.main_nodes:
-            a = self.alpha
-            SR = np.sum([self.graph.edges[(j,k)]['p'] * self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #sales revenue
-            PC = np.sum([self.graph.edges[(k,j)]['p'] * self.R.loc[t,(k,j)] for k in self.graph.predecessors(j)]) #purchasing costs
-            if j not in self.rawmat:
-                HC = self.graph.nodes[j]['h'] * self.X.loc[t+1,j] + np.sum([self.graph.edges[(k,j)]['g'] * self.Y.loc[t+1,(k,j)] for k in self.graph.predecessors(j)]) #holding costs
-            else:
-                HC = 0
-            if j in self.factory:
-                OC = self.graph.nodes[j]['o'] / self.graph.nodes[j]['v'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
-            else:
-                OC = 0
-            if j in self.retail:
-                UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
-            else:
-                UP = 0
-            self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
+                receipts = 0
         
-        # update period
+            # Add to requester's inventory
+            if requester in self.main_nodes:
+                self.X.loc[t, requester] += receipts
+    
+        # Step 2: Generate and fulfill customer demand
+        for link in self.retail_links:
+            retailer, market = link
+        
+            # Generate demand
+            if 'user_D' in self.graph.edges[link]:
+                user_D = self.graph.edges[link]['user_D']
+                sample_path = self.graph.edges[link].get('sample_path', False)
+                if sample_path and t < len(user_D):
+                    demand = user_D[t]
+                else:
+                    demand = user_D[t] if t < len(user_D) else 0
+            else:
+                dist = self.graph.edges[link].get('demand_dist')
+                dist_param = self.graph.edges[link].get('dist_param', {})
+                if dist is not None:
+                    demand = dist.rvs(**dist_param)
+                else:
+                    demand = 0
+        
+            self.D.loc[t, link] = demand
+        
+            # Fill demand
+            available = self.X.loc[t, retailer]
+            sales = min(demand, available)
+            self.S.loc[t, link] = sales
+        
+            # Update inventory
+            self.X.loc[t, retailer] -= sales
+        
+            # Unfulfilled demand
+            unfulfilled = demand - sales
+            self.U.loc[t, link] = unfulfilled
+    
+        # Handle backlog: add unfulfilled to next period's demand
+        if self.backlog:
+            for link in self.retail_links:
+                retailer, market = link
+                unfulfilled = self.U.loc[t, link]
+                if unfulfilled > 0 and t + 1 < self.num_periods:
+                    self.D.loc[t + 1, link] += unfulfilled
+    
+        # Step 3: Calculate costs and revenues
+        # Procurement costs (for orders placed at this period)
+        for link in self.reorder_links:
+            supplier, requester = link
+            order_qty = self.R.loc[t, link]
+            unit_price = self.graph.edges[link].get('p', 0)
+            if requester in self.main_nodes:
+                self.P.loc[t, requester] -= unit_price * order_qty
+    
+        # Holding costs (for inventory on hand)
+        for j in self.main_nodes:
+            holding_cost = self.graph.nodes[j].get('h', 0)
+            self.P.loc[t, j] -= holding_cost * self.X.loc[t, j]
+    
+        # Revenue from sales
+        for link in self.retail_links:
+            retailer, market = link
+            sales = self.S.loc[t, link]
+            price = self.graph.edges[link].get('p', 0)
+            self.P.loc[t, retailer] += price * sales
+    
+        # Backlog or lost sales penalty
+        for link in self.retail_links:
+            retailer, market = link
+            unfulfilled = self.U.loc[t, link]
+            penalty = self.graph.edges[link].get('b', 0)
+            self.P.loc[t, retailer] -= penalty * unfulfilled
+    
+        # Step 4: Place new orders (action)
+        for i, link in enumerate(self.reorder_links):
+            if isinstance(action, dict):
+                order_qty = action.get(link, 0)
+            else:
+                order_qty = action[i]
+            self.R.loc[t, link] = max(0, order_qty)
+    
+        # Step 5: Update pipeline inventory for next period
+        for link in self.reorder_links:
+            supplier, requester = link
+            lead_time = self.graph.edges[link].get('L', 0)
+        
+            # What arrived this period?
+            if t - lead_time >= 0:
+                arrival = self.R.loc[t - lead_time, link]
+            else:
+                arrival = 0
+        
+            # What did we order this period?
+            order = self.R.loc[t, link]
+        
+            # Update pipeline: Y[t+1] = Y[t] + order - arrival
+            if t + 1 <= self.num_periods:
+                self.Y.loc[t + 1, link] = self.Y.loc[t, link] + order - arrival
+    
+        # Step 6: Update inventory for next period (carry over remaining inventory)
+        for j in self.main_nodes:
+            self.X.loc[t + 1, j] = self.X.loc[t, j]
+    
+        # Step 7: Increment period
         self.period += 1
-
-        # set reward (profit from current timestep)
-        reward = self.P.loc[t,:].sum()
-        
-        # determine if simulation should terminate
-        if self.period >= self.num_periods:
-            done = True
-        else:
-            done = False
-            # update stae
-            self._update_state()
-
-        return self.state, reward, done, {}
+    
+        # Step 8: Update state representation
+        self._update_state()
+    
+        # Step 9: Check if episode is done
+        done = self.period >= self.num_periods
+    
+        # Step 10: Calculate reward (total profit)
+        reward = float(self.P.loc[t].sum())
+    
+        # Additional info
+        info = {
+            'period': t,
+            'profit': self.P.loc[t].sum(),
+            'sales': self.S.loc[t].sum(),
+            'demand': self.D.loc[t].sum(),
+            'unfulfilled': self.U.loc[t].sum()
+        }
+    
+        return self.state, reward, done, info
     
     def sample_action(self):
         '''
