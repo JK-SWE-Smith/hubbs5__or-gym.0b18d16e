@@ -201,13 +201,17 @@ class BinPackingLW1(BinPackingEnv):
         self.state = self.reset()
 
 class BinPackingPP0(BinPackingEnv):
-    '''
+    """
     Small Perfectly Packable Bin Packing with Linear Waste
     Env Registration: BinPacking-v2
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
         super().__init__()
-        self.item_probs = [0.75, 0.25]
+        self.bin_capacity = 9
+        self.item_sizes = [3, 6, 9]
+        self.item_probs = [1/3, 1/3, 1/3]
+        self.step_limit = 100
         assign_env_config(self, kwargs)
         self._build_obs_space()
         self._check_settings()
