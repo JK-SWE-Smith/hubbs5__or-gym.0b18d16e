@@ -276,7 +276,7 @@ class BinaryKnapsackEnv(KnapsackEnv):
         self._update_state()
         return self.state
 
-class BoundedKnapsackEnv(KnapsackEnv):
+class BoundedKnapsackEnv():
     '''
     Bounded Knapsack Problem
 
