@@ -101,28 +101,30 @@ class KnapsackEnv(gym.Env):
         return self.state
     
     def _update_state(self):
+        """TODO: Implement this function"""
+        # Stack item weights and values
+        state_items = np.vstack([
+            self.item_weights,
+            self.item_values
+        ], dtype=np.int32)
+    
+        # Append max weight and current weight as the last column
+        state = np.hstack([
+            state_items, 
+            np.array([[self.max_weight],
+                      [self.current_weight]])
+        ], dtype=np.int32)
+    
         if self.mask:
+            # Create mask: 0 if item won't fit, 1 otherwise
             mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
-            state = np.hstack([
-                self.item_weights,
-                self.item_values,
-                np.array([self.current_weight])
-                ], dtype=np.int32)
             self.state = {
                 "action_mask": mask,
                 "avail_actions": np.ones(self.N, dtype=np.uint8),
                 "state": state
-                }
+            }
         else:
-            state = np.vstack([
-                self.item_weights,
-                self.item_values], dtype=np.int32)
-            self.state = np.hstack([
-                state,
-                np.array([
-                    [self.max_weight],
-                     [self.current_weight]])
-                ])        
+            self.state = state.copy()
     
     def _RESET(self):
         if self.randomize_params_on_reset:
