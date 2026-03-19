@@ -83,10 +83,10 @@ class InvManagementMasterEnv(gym.Env):
         self.seed_int = 0
         self.user_D = np.zeros(self.periods)
         self._max_rewards = 2000
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-        
+    
         # input parameters
         try:
             self.init_inv = np.array(list(self.I0))
@@ -96,7 +96,7 @@ class InvManagementMasterEnv(gym.Env):
         self.unit_price = np.append(self.p,self.r[:-1]) # cost to stage 1 is price to stage 2
         self.unit_cost = np.array(self.r)
         self.demand_cost = np.array(self.k)
-        self.holding_cost = np.append(self.h,0) # holding cost at last stage is 0
+        self.holding_cost = np.concatenate([self.h, [0]])[:-1] # holding cost at last stage is 0
         try:
             self.supply_capacity = np.array(list(self.c))
         except:
@@ -110,7 +110,7 @@ class InvManagementMasterEnv(gym.Env):
         self.num_stages = len(self.init_inv) + 1
         m = self.num_stages
         lt_max = self.lead_time.max()
-        
+    
         #  parameters
         #  dictionary with options for demand distributions
         distributions = {1:poisson,
@@ -144,17 +144,17 @@ class InvManagementMasterEnv(gym.Env):
         else:
             assert len(self.user_D) == self.num_periods, "The length of the user specified distribution is not equal to the number of periods."
         assert (self.alpha>0) & (self.alpha<=1), "alpha must be in the range (0,1]."
-        
+    
         # select distribution
         self.demand_dist = distributions[self.dist]  
-        
+    
         # set random generation seed (unless using user demands)
         if self.dist < 5:
             self.seed(self.seed_int)
 
         # intialize
         self.reset()
-        
+    
         # action space (reorder quantities for each stage; list)
         # An action is defined for every stage (except last one)
         # self.action_space = gym.spaces.Tuple(tuple(
@@ -220,7 +220,7 @@ class InvManagementMasterEnv(gym.Env):
         m = self.num_stages - 1
         t = self.period
         lt_max = self.lead_time.max()
-        state = np.zeros(m*(lt_max + 1), dtype=np.int32)
+        state = np.zeros(m // (lt_max + 1), dtype=np.int32)
         # state = np.zeros(m)
         if t == 0:
             state[:m] = self.I0
@@ -230,9 +230,9 @@ class InvManagementMasterEnv(gym.Env):
         if t == 0:
             pass
         elif t >= lt_max:
-            state[-m*lt_max:] += self.action_log[t-lt_max:t].flatten()
+            state[-m // lt_max:] += self.action_log[t-lt_max:t].flatten()
         else:
-            state[-m*(t):] += self.action_log[:t].flatten()
+            state[-m * (t):] += self.action_log[:t].flatten()
 
         self.state = state.copy()
     
