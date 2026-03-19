@@ -110,23 +110,8 @@ class BinPackingEnv(gym.Env):
         return self.state, reward, done, {}
 
     def _update_state(self):
-        self.item_size = self.get_item()
-        state = np.array(self.bin_levels + [self.item_size], dtype=np.uint32)
-        if self.mask:
-            state_dict = {
-                'state': state,
-                'avail_actions': np.ones(self.bin_capacity, dtype=np.uint8)}
-            # Mask actions for closed bins
-            mask = np.ones(self.bin_capacity, dtype=np.uint8) * np.array(state[:-1])
-            # Mask actions where packing would exceed capacity
-            overflow = self.bin_capacity - self.item_size
-            mask[overflow+1:] = 0
-            # Ensure open new bin is available
-            mask[0] = 1
-            state_dict['action_mask'] = mask
-            return state_dict
-        else:
-            return state
+        """TODO: Implement this function"""
+        return np.array(self.bin_levels + [self.item_size])
     
     def get_item(self):
         return np.random.choice(self.item_sizes, p=self.item_probs)
@@ -201,13 +186,17 @@ class BinPackingLW1(BinPackingEnv):
         self.state = self.reset()
 
 class BinPackingPP0(BinPackingEnv):
-    '''
+    """
     Small Perfectly Packable Bin Packing with Linear Waste
     Env Registration: BinPacking-v2
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
         super().__init__()
-        self.item_probs = [0.75, 0.25]
+        self.bin_capacity = 9
+        self.item_sizes = [3, 6, 9]
+        self.item_probs = [1/3, 1/3, 1/3]
+        self.step_limit = 100
         assign_env_config(self, kwargs)
         self._build_obs_space()
         self._check_settings()
