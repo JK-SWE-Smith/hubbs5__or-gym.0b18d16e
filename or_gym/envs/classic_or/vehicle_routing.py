@@ -217,29 +217,21 @@ class VehicleRoutingEnv(gym.Env):
         self._generate_orders()
 
     def _remove_orders(self):
-        # Remove orders if they're over due
-        orders_to_delete = []
+        """Remove orders that have exceeded the promise time"""
+        orders_to_remove = []
         for k, v in self.order_dict.items():
-            if v['Time'] >= self.order_promise:
-                if v['Status'] >= 2:
-                    # Apply penalty and remove associated rewards
-                    self.reward -= (self.order_miss_penalty +
-                                    v['Value'] * (v['Status'] == 2)/3 +
-                                    v['Value'] * (v['Status'] == 3) * 2/3)
-                    self.late_penalty += self.order_miss_penalty
+            # Check if order has exceeded promise time (status 1=open, 2=accepted, 3=picked up)
+            if v['Status'] in [1, 2, 3] and v['Time'] > self.order_promise:
+                orders_to_remove.append(k)
+                # If order was picked up, reduce vehicle load
                 if v['Status'] == 3:
-                    self.vehicle_capacity -= 1
-                orders_to_delete.append(k)
-
-            elif v['Status'] == 4:
-                orders_to_delete.append(k)
-
-            # Probabalistically remove open orders
-            elif v['Status'] == 1 and np.random.random() < self.order_timeout_prob:
-                orders_to_delete.append(k)
-
-        for k in orders_to_delete:
-            del self.order_dict[k]
+                    self.vehicle_load -= 1
+                # Apply penalty for missed order
+                self.reward -= self.order_miss_penalty
+    
+        # Remove the timed-out orders
+        for order_idx in orders_to_remove:
+            del self.order_dict[order_idx]
 
     def _update_state(self):
         self._update_orders()
