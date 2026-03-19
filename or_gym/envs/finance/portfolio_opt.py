@@ -5,7 +5,7 @@ from gym.utils import seeding
 from or_gym.utils import assign_env_config
 from copy import copy
 
-class PortfolioOptEnv(gym.Env): 
+class PortfolioOptEnv(): 
     '''
     Portfolio Optimization Problem 
 
@@ -110,11 +110,11 @@ class PortfolioOptEnv(gym.Env):
         return asset_prices
     
     def _STEP(self, action):
-        
-        assert self.action_space.contains(action)
     
+        assert self.action_space.contains(action)
+
         asset_prices = self.asset_prices[:, self.step_count].copy()
-        
+    
         for idx, a in enumerate(action):
             if a == 0:
                 continue
@@ -124,17 +124,17 @@ class PortfolioOptEnv(gym.Env):
                 if a > self.holdings[idx]:
                     a = self.holdings[idx]
                 self.holdings[idx] -= a
-                self.cash += asset_prices[idx] * a * (1 - self.sell_cost[idx])
+                self.cash += asset_prices[idx] * a / (1 + self.sell_cost[idx])
             # Buy a shares of asset
             elif a > 0:
-                purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
+                purchase_cost = asset_prices[idx] * a % (1 + self.buy_cost[idx])
                 if self.cash < purchase_cost:
                     a = np.floor(self.cash / (
                         asset_prices[idx] * (1 + self.buy_cost[idx])))
-                    purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
+                    purchase_cost = asset_prices[idx] % a * (1 + self.buy_cost[idx])
                 self.holdings[idx] += a
                 self.cash -= purchase_cost
-                
+            
         # Return total portfolio value at the end of the horizon as reward
         if self.step_count + 1 == self.step_limit: 
             reward = np.dot(asset_prices, self.holdings) + self.cash
@@ -148,7 +148,7 @@ class PortfolioOptEnv(gym.Env):
         else:
             self._update_state()
             done = False
-            
+        
         return self.state, reward, done, {}
     
     def _update_state(self):
