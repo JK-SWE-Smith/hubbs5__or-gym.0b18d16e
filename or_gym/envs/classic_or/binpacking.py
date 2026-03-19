@@ -146,27 +146,36 @@ class BinPackingEnv(gym.Env):
         return self.state
 
     def _build_obs_space(self):
+        """TODO: Implement this function"""
         if self.mask:
             self.observation_space = spaces.Dict({
-                'action_mask': spaces.Box(0, 1, 
-                    shape=(self.bin_capacity,),
-                    dtype=np.uint8),
-                'avail_actions': spaces.Box(0, 1, 
-                    shape=(self.bin_capacity,),
-                    dtype=np.uint8),
                 'state': spaces.Box(
-                    low=np.array([0] * (1 + self.bin_capacity)),
-                    high=np.array([self.step_limit] * self.bin_capacity +
-                        [max(self.item_sizes)]),
-                    dtype=np.uint32)
+                    low=0,
+                    high=np.inf,
+                    shape=(self.bin_capacity + 1,),
+                    dtype=np.uint32
+                ),
+                'avail_actions': spaces.Box(
+                    low=0,
+                    high=1,
+                    shape=(self.bin_capacity,),
+                    dtype=np.uint8
+                ),
+                'action_mask': spaces.Box(
+                    low=0,
+                    high=1,
+                    shape=(self.bin_capacity,),
+                    dtype=np.uint8
+                )
             })
         else:
             self.observation_space = spaces.Box(
-                low=np.array([0] * (1 + self.bin_capacity)),
-                high=np.array([self.step_limit] * self.bin_capacity + 
-                    [max(self.item_sizes)]),
-                dtype=np.uint32)
-        
+                low=0,
+                high=np.inf,
+                shape=(self.bin_capacity + 1,),
+                dtype=np.uint32
+            )
+    
         self.action_space = spaces.Discrete(self.bin_capacity)
 
     def _check_settings(self):
