@@ -146,7 +146,7 @@ class KnapsackEnv(gym.Env):
         return self._RESET()
 
     def step(self, action):
-        return self._STEP(action)
+        self._STEP(action)
         
     def render(self):
         total_value = 0
