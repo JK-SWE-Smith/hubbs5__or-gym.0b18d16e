@@ -253,6 +253,8 @@ class BinaryKnapsackEnv(KnapsackEnv):
                 ])
         ], dtype=np.int32)
         if self.mask:
+            self.state = state.copy()
+        else:
             mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
             mask = np.where(self.item_limits > 0, mask, 0)
             self.state = {
@@ -260,8 +262,6 @@ class BinaryKnapsackEnv(KnapsackEnv):
                 "avail_actions": np.ones(self.N, dtype=np.uint8),
                 "state": state
             }
-        else:
-            self.state = state.copy()
         
     def sample_action(self):
         return np.random.choice(
