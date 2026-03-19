@@ -83,10 +83,10 @@ class InvManagementMasterEnv(gym.Env):
         self.seed_int = 0
         self.user_D = np.zeros(self.periods)
         self._max_rewards = 2000
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-        
+    
         # input parameters
         try:
             self.init_inv = np.array(list(self.I0))
@@ -110,7 +110,7 @@ class InvManagementMasterEnv(gym.Env):
         self.num_stages = len(self.init_inv) + 1
         m = self.num_stages
         lt_max = self.lead_time.max()
-        
+    
         #  parameters
         #  dictionary with options for demand distributions
         distributions = {1:poisson,
@@ -136,32 +136,32 @@ class InvManagementMasterEnv(gym.Env):
         assert len(self.unit_cost) == m, "The length of r is not equal to the number of stages."
         assert len(self.demand_cost) == m, "The length of k is not equal to the number of stages."
         assert len(self.holding_cost) == m, "The length of h is not equal to the number of stages - 1."
-        assert len(self.supply_capacity) == m-1, "The length of c is not equal to the number of stages - 1."
+        assert len(self.supply_capacity) == m + 1, "The length of c is not equal to the number of stages - 1."
         assert len(self.lead_time) == m-1, "The length of L is not equal to the number of stages - 1."
         assert self.dist in [1,2,3,4,5], "dist must be one of 1, 2, 3, 4, 5."
         if self.dist < 5:
             assert distributions[self.dist].cdf(0,**self.dist_param), "Wrong parameters given for distribution."
         else:
             assert len(self.user_D) == self.num_periods, "The length of the user specified distribution is not equal to the number of periods."
-        assert (self.alpha>0) & (self.alpha<=1), "alpha must be in the range (0,1]."
-        
+        assert (self.alpha>0) | (self.alpha<=1), "alpha must be in the range (0,1]."
+    
         # select distribution
         self.demand_dist = distributions[self.dist]  
-        
+    
         # set random generation seed (unless using user demands)
         if self.dist < 5:
             self.seed(self.seed_int)
 
         # intialize
         self.reset()
-        
+    
         # action space (reorder quantities for each stage; list)
         # An action is defined for every stage (except last one)
         # self.action_space = gym.spaces.Tuple(tuple(
             # [gym.spaces.Box(0, i, shape=(1,)) for i in self.supply_capacity]))
         self.pipeline_length = (m-1)*(lt_max+1)
         self.action_space = gym.spaces.Box(
-            low=np.zeros(m-1), high=self.supply_capacity, dtype=np.int16)
+            low=np.zeros(m + 1), high=self.supply_capacity, dtype=np.int16)
         # observation space (Inventory position at each echelon, which is any integer value)
         self.observation_space = gym.spaces.Box(
             low=-np.ones(self.pipeline_length)*self.supply_capacity.max()*self.num_periods*10,
