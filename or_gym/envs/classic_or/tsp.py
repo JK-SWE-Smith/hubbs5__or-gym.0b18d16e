@@ -66,31 +66,6 @@ class TSPEnv(gym.Env):
         
         self.reset()
         
-    def _STEP(self, action):
-        done = False
-        connections = self.node_dict[self.current_node]
-        # Invalid action
-        if action not in connections:
-            reward = self.invalid_action_cost
-        # Move to new node
-        else:
-            self.current_node = action
-            reward = self.move_cost
-            self.visit_log[self.current_node] += 1
-            
-        self.state = self._update_state()
-        self.step_count += 1
-        # See if all nodes have been visited
-        unique_visits = sum([1 if v > 0 else 0 
-            for v in self.visit_log.values()])
-        if unique_visits >= self.N:
-            done = True
-            reward += 1000
-        if self.step_count >= self.step_limit:
-            done = True
-            
-        return self.state, reward, done, {}
-        
     def _RESET(self):
         self.step_count = 0
         self._generate_connections()
@@ -145,13 +120,6 @@ class TSPEnv(gym.Env):
             node_dict[k] = np.sort(v.copy())
         self.node_dict = deepcopy(node_dict)
         self._generate_adjacency_matrix()
-    
-    def _generate_adjacency_matrix(self):
-        self.adjacency_matrix = np.zeros((self.N, self.N))
-        for k, v in self.node_dict.items():
-            self.adjacency_matrix[k][v] += 1
-        self.adjacency_matrix.astype(int)
-            
     def _generate_coordinates(self):
         n = np.linspace(0, 2*np.pi, self.N+1)
         x = np.cos(n)
@@ -161,28 +129,9 @@ class TSPEnv(gym.Env):
     def _get_node_distance(self, N0, N1):
         return np.sqrt(np.power(N0[0] - N1[0], 2) + np.power(N0[1] - N1[1], 2))
             
-    def plot_network(self, offset=(0.02, 0.02)):
-        coords = self._generate_coordinates()
-        fig, ax = plt.subplots(figsize=(12,8))
-        ax.scatter(coords[0], coords[1], s=40)
-        for n, c in self.node_dict.items():
-            for k in c:
-                line = np.vstack([coords[:, n], coords[:, k]])
-                dis = self._get_node_distance(line[0], line[1])
-                # dis = np.sqrt(np.power(line[0, 0] - line[1, 0], 2) + 
-                #               np.power(line[0, 1] - line[1, 1], 2))
-                ax.plot(line[:,0], line[:,1], c='g', zorder=-1)
-        #         ax.arrow(line[0, 0], line[0, 1], line[1, 0], line[1, 1])
-            ax.annotate(r"$N_{:d}$".format(n), xy=(line[0]+offset), zorder=2)
-        ax.xaxis.set_visible(False)
-        ax.yaxis.set_visible(False)
-        plt.show()
 
     def step(self, action):
         return self._STEP(action)
-
-    def reset(self):
-        return self._RESET()
 
 class TSPDistCost(TSPEnv):
     '''
