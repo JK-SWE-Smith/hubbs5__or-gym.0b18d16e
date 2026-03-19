@@ -223,7 +223,7 @@ class BinPackingPP1(BinPackingPP0):
         super().__init__()
         self.bin_capacity = 100
         self.item_probs = [0.06, 0.11, 0.11, 0.22, 0, 0.11, 0.06, 0, 0.33]
-        self.item_sizes = np.arange(1, 10)
+        self.item_sizes = np.arange(1, 8)
         self.step_limit = 1000
         assign_env_config(self, kwargs)
         self._build_obs_space()
