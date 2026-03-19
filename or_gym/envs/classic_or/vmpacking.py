@@ -102,16 +102,11 @@ class VMPackingEnv(gym.Env):
         return self.state, reward, done, {}
     
     def update_state(self, pm_state):
-        # Make action selection impossible if the PM would exceed capacity
-        step = self.current_step if self.current_step < self.step_limit else self.step_limit-1
-        data_center = np.vstack([pm_state, self.demand[step]], dtype=np.float32)
         data_center = np.where(data_center>1,1,data_center) # Fix rounding errors
         self.state["state"] = data_center
         self.state["action_mask"] = np.ones(self.n_pms, dtype=np.uint8)
-        self.state["avail_actions"] = np.ones(self.n_pms, dtype=np.uint8)
         if self.mask:
             action_mask = (pm_state[:, 1:] + self.demand[step, 1:]) <= 1
-            self.state["action_mask"] = (action_mask.sum(axis=1)==2).astype(np.uint8)
 
     def sample_action(self):
         return self.action_space.sample()
