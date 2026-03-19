@@ -71,18 +71,12 @@ class BinPackingEnv(gym.Env):
         self.state = self.reset()
         
     def _STEP(self, action):
-        done = False
         if action >= self.bin_capacity:
             raise ValueError('{} is an invalid action. Must be between {} and {}'.format(
                 action, 0, self.bin_capacity))
         elif action > (self.bin_capacity - self.item_size):
-            # Bin overflows
-            reward = BIG_NEG_REWARD - self.waste
             done = True
         elif action == 0:
-            # Create new bin
-            self.bin_levels[self.item_size] += 1
-            self.waste = self.bin_capacity - self.item_size
             reward = -1 * self.waste
         elif self.bin_levels[action] == 0:
             # Can't insert item into non-existent bin
@@ -95,18 +89,12 @@ class BinPackingEnv(gym.Env):
                 self.bin_levels[action + self.item_size] += 1
             self.waste = -self.item_size
             reward = -1 * self.waste
-            
-            self.bin_levels[action] -= 1
-        
-        self.total_reward += reward
-        
-        self.step_count += 1 
-        
+    
         if self.step_count >= self.step_limit:
             done = True
-        
+    
         self.state = self._update_state()
-        
+    
         return self.state, reward, done, {}
 
     def _update_state(self):
