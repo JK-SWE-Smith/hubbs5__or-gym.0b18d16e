@@ -401,7 +401,7 @@ class BoundedKnapsackEnv(KnapsackEnv):
         return self.state
 
 class OnlineKnapsackEnv(BoundedKnapsackEnv):
-    '''
+    """
     Online Knapsack Problem
 
     The Knapsack Problem (KP) is a combinatorial optimization problem which
@@ -437,78 +437,132 @@ class OnlineKnapsackEnv(BoundedKnapsackEnv):
     Episode Termination:
         Full knapsack, selection that puts the knapsack over the limit, or
         the number of items to be drawn has been reached.
-    '''
-    def __init__(self, *args, **kwargs):
-        BoundedKnapsackEnv.__init__(self)
-        assign_env_config(self, kwargs)
-        self.action_space = spaces.Discrete(2)
+    """
 
-        obs_space = spaces.Box(0, self.max_weight, shape=(4,), dtype=np.int32)
+    def __init__(self, *args, **kwargs):
+        """TODO: Implement this function"""
+        # Call parent constructor
+        super().__init__()
+        
+        # Online-specific parameters
+        self.num_items_draw = 1000  # Number of items to be presented
+        self.item_draws = None  # Sequence of items to be presented
+        self.current_draw = 0  # Current item index in the sequence
+        
+        # Override action space for accept/reject
+        self.action_space = spaces.Discrete(2)
+        
+        # Update observation space
+        obs_space = spaces.Box(
+            0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
-                'state': obs_space,
-                'avail_actions': spaces.Box(0, 1, shape=(2,), dtype=np.uint8),
-                'action_mask': spaces.Box(0, 1, shape=(2,), dtype=np.uint8)
+                "action_mask": spaces.Box(0, 1, shape=(2,), dtype=np.uint8),
+                "avail_actions": spaces.Box(0, 1, shape=(2,), dtype=np.uint8),
+                "state": obs_space
             })
         else:
             self.observation_space = obs_space
+        
+        self.reset()
 
-        self.step_counter = 0
-        self.step_limit = 50
-        
-        self.state = self.reset()
-        self._max_reward = 600
-        
     def _STEP(self, action):
-        if bool(action):
-            # Check that item will fit
-            if self.item_weights[self.current_item] + self.current_weight <= self.max_weight:
-                self.current_weight += self.item_weights[self.current_item]
-                reward = self.item_values[self.current_item]
+        """TODO: Implement this function"""
+        # Get current item being presented
+        current_item = self.item_draws[self.current_draw]
+        
+        # Check if we've reached the end of drawn items
+        if self.current_draw >= self.num_items_draw - 1:
+            done = True
+            reward = 0
+            self._update_state()
+            return self.state, reward, done, {}
+        
+        # Action 0 = Reject, Action 1 = Accept
+        if action == 1:
+            # Try to accept the item
+            if self.item_weights[current_item] + self.current_weight <= self.max_weight:
+                # Item fits
+                self.current_weight += self.item_weights[current_item]
+                reward = self.item_values[current_item]
+                self._collected_items.append(current_item)
+                
                 if self.current_weight == self.max_weight:
                     done = True
                 else:
                     done = False
             else:
-                # End if over weight
+                # Item doesn't fit - episode ends
                 reward = 0
                 done = True
         else:
+            # Reject the item
             reward = 0
             done = False
         
-        self._update_state()
-        self.step_counter += 1
-        if self.step_counter >= self.step_limit:
+        # Move to next item
+        self.current_draw += 1
+        
+        # Check if we've seen all items
+        if self.current_draw >= self.num_items_draw:
             done = True
-            
+        
+        self._update_state()
         return self.state, reward, done, {}
-    
+
     def _update_state(self):
-        self.current_item = np.random.choice(self.item_numbers, p=self.item_probs)
-        current_item_weight = self.item_weights[self.current_item]
-        state = np.array([
-                self.current_weight,
-                self.current_item,
-                current_item_weight,
-                self.item_values[self.current_item]
-                ],)
-        if self.mask:
-            mask = np.ones(2, dtype=np.uint8)
-            if current_item_weight + self.current_weight > self.max_weight:
-                mask[1] = 0
-            self.state = {
-                'state': state,
-                'avail_actions': np.ones(2, dtype=np.uint8),
-                'action_mask': mask
-            }            
+        """TODO: Implement this function"""
+        # Get current item being presented (or last item if done)
+        if self.current_draw < self.num_items_draw:
+            current_item = self.item_draws[self.current_draw]
         else:
-            self.state = state
+            current_item = self.item_draws[-1] if len(self.item_draws) > 0 else 0
+        
+        # Create state with current item info
+        # State includes: weights, values, limits, max_weight, current_weight
+        state_items = np.vstack([
+            self.item_weights,
+            self.item_values,
+            self.item_limits
+        ], dtype=np.int32)
+        state = np.hstack([
+            state_items, 
+            np.array([[self.max_weight],
+                      [self.current_weight], 
+                      [0]  # Placeholder
+                ], dtype=np.int32)
+        ])
+        
+        if self.mask:
+            # Action 0 (reject) is always available
+            # Action 1 (accept) is available only if item fits
+            if self.current_draw < self.num_items_draw:
+                current_item = self.item_draws[self.current_draw]
+                item_fits = self.item_weights[current_item] + self.current_weight <= self.max_weight
+                mask = np.array([1, int(item_fits)], dtype=np.uint8)
+            else:
+                # No more items to draw
+                mask = np.array([1, 0], dtype=np.uint8)
+            
+            self.state = {
+                "action_mask": mask,
+                "avail_actions": np.ones(2, dtype=np.uint8),
+                "state": state
+            }
+        else:
+            self.state = state.copy()
 
     def sample_action(self):
+        """TODO: Implement this function"""
         return np.random.choice([0, 1])
-    
+
     def _RESET(self):
+        """TODO: Implement this function"""
+        # Generate random sequence of item draws
+        self.item_draws = np.random.choice(self.N, size=self.num_items_draw, replace=True)
+        self.current_draw = 0
+        
+        # Reset parent state
         if self.randomize_params_on_reset:
             self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
             self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
@@ -516,9 +570,7 @@ class OnlineKnapsackEnv(BoundedKnapsackEnv):
         else:
             self.item_limits = self.item_limits_init.copy()
 
-        if not hasattr(self, 'item_probs'):
-            self.item_probs = self.item_limits_init / self.item_limits_init.sum()
         self.current_weight = 0
-        self.step_counter = 0
+        self._collected_items.clear()
         self._update_state()
         return self.state
