@@ -69,26 +69,14 @@ class TSPEnv(gym.Env):
     def _STEP(self, action):
         done = False
         connections = self.node_dict[self.current_node]
-        # Invalid action
-        if action not in connections:
-            reward = self.invalid_action_cost
-        # Move to new node
-        else:
-            self.current_node = action
-            reward = self.move_cost
-            self.visit_log[self.current_node] += 1
-            
         self.state = self._update_state()
         self.step_count += 1
         # See if all nodes have been visited
         unique_visits = sum([1 if v > 0 else 0 
             for v in self.visit_log.values()])
-        if unique_visits >= self.N:
-            done = True
-            reward += 1000
         if self.step_count >= self.step_limit:
             done = True
-            
+        
         return self.state, reward, done, {}
         
     def _RESET(self):
@@ -184,7 +172,7 @@ class TSPEnv(gym.Env):
     def reset(self):
         return self._RESET()
 
-class TSPDistCost(TSPEnv):
+class TSPDistCost():
     '''
     Fully connected network with distance-based cost.
 
