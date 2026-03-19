@@ -46,29 +46,46 @@ class NewsvendorEnv(gym.Env):
         (40 by default).
     '''
     def __init__(self, *args, **kwargs):
-        self.lead_time = 5
-        self.max_inventory = 4000
-        self.max_order_quantity = 2000
-        self.step_limit = 40
-        self.p_max = 100    # Max sale price
-        self.h_max = 5      # Max holding cost
-        self.k_max = 10     # Max lost sales penalty
-        self.mu_max = 200   # Max mean of the demand distribution
-        self.gamma = 1      # Discount factor
-        assign_env_config(self, kwargs)
-
-        self.obs_dim = self.lead_time + 5
-        self.observation_space = spaces.Box(
-            low=np.zeros(self.obs_dim, dtype=np.float32),
-            high=np.array(
-                [self.p_max, self.p_max, self.h_max, self.k_max, self.mu_max] +
-                [self.max_order_quantity] * self.lead_time),
-            dtype=np.float32)
-        self.action_space = spaces.Box(
-            low=np.zeros(1), high=np.array([self.max_order_quantity]), 
-            dtype=np.float32)
-
-        self.reset()
+            """TODO: Implement this function"""
+            # Environment configuration
+            self.lead_time = kwargs.get('lead_time', 1)
+            self.periods = kwargs.get('periods', 40)
+            self.max_inventory = kwargs.get('max_inventory', 100)
+        
+            # Cost parameters
+            self.p_max = kwargs.get('p_max', 10)
+            self.h_max = kwargs.get('h_max', 5)
+            self.k_max = kwargs.get('k_max', 10)
+            self.mu_max = kwargs.get('mu_max', 50)
+            self.gamma = kwargs.get('gamma', 0.9)
+        
+            # Observation dimension: (p, c, h, k, mu, x_l, x_l-1, ..., x_1)
+            self.obs_dim = 5 + self.lead_time
+        
+            # Define action and observation spaces
+            self.action_space = spaces.Box(
+                low=0, 
+                high=self.max_inventory, 
+                shape=(1,), 
+                dtype=np.float32
+            )
+            self.observation_space = spaces.Box(
+                low=-np.inf, 
+                high=np.inf, 
+                shape=(self.obs_dim,), 
+                dtype=np.float32
+            )
+        
+            # Initialize state variables
+            self.step_count = 0
+            self.step_limit = self.periods
+            self.state = None
+        
+            # Seed for reproducibility
+            self.seed(kwargs.get('seed', None))
+        
+            # Assign environment config if provided
+            assign_env_config(kwargs, self)
 
     def _STEP(self, action):
         done = False
@@ -76,10 +93,6 @@ class NewsvendorEnv(gym.Env):
             min(action, self.max_inventory - self.state[5:].sum())) # Cap inventory
         demand = np.random.poisson(self.mu)
         inventory = self.state[5:]
-        if self.lead_time == 0: # No lead time -> instant fulfillment
-            inv_on_hand = order_qty
-        else:
-            inv_on_hand = inventory[0]
         sales = min(inv_on_hand, demand) * self.price
         excess_inventory = max(0, inv_on_hand - demand)
         short_inventory = max(0, demand - inv_on_hand)
