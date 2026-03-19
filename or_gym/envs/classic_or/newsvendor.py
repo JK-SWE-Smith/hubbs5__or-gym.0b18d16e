@@ -120,7 +120,7 @@ class NewsvendorEnv(gym.Env):
         return self.state
 
     def reset(self):
-        return self._RESET()
+        return self._reset()
 
     def step(self, action):
         return self._STEP(action)
