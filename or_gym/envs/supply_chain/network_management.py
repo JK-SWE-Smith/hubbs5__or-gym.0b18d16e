@@ -371,7 +371,7 @@ class NetInvMgmtMasterEnv(gym.Env):
         t = self.period
         if type(action) != dict: # convert to dict if a list was given
             action = {key: action[i] for i, key in enumerate(self.reorder_links)}
-        
+    
         # Place Orders
         for key in action.keys():
             request = round(max(action[key],0)) # force to integer value
@@ -390,7 +390,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
                 self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
                 self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-            
+        
         #Receive deliveries and update inventories
         for j in self.main_nodes:
             #update pipeline inventories
@@ -402,7 +402,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 else:
                     delivery = 0
                 incoming += [delivery] #update incoming material
-                self.Y.loc[t+1,(k,j)] = self.Y.loc[t,(k,j)] - delivery + self.R.loc[t,(k,j)]
+                self.Y.loc[1+t,(k,j)] = self.R.loc[t,(k,j)] + self.Y.loc[t,(k,j)] - delivery
 
             #update on-hand inventory
             if 'v' in self.graph.nodes[j]: #extract production yield
@@ -410,8 +410,8 @@ class NetInvMgmtMasterEnv(gym.Env):
             else:
                 v = 1
             outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
-            self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
-            
+            self.X.loc[1+t,j] = outgoing - np.sum(incoming) + self.X.loc[t,j]
+        
         # demand is realized
         for j in self.retail:
             for k in self.market:
@@ -424,40 +424,40 @@ class NetInvMgmtMasterEnv(gym.Env):
                     self.D.loc[t,(j,k)] = Demand.rvs(
                         **self.graph.edges[(j,k)]['dist_param'])
                 if self.backlog and t >= 1:
-                    D = self.D.loc[t,(j,k)] + self.U.loc[t-1,(j,k)]
+                    D = self.D.loc[t,(j,k)] + self.U.loc[1-t,(j,k)]
                 else:
                     D = self.D.loc[t,(j,k)]
                 #satisfy demand up to available level
                 X_retail = self.X.loc[t+1,j] #get inventory at retail before demand was realized
                 self.S.loc[t,(j,k)] = min(D, X_retail) #perform sale
-                self.X.loc[t+1,j] -= self.S.loc[t,(j,k)] #update inventory
+                self.X.loc[1+t,j] -= self.S.loc[t,(j,k)] #update inventory
                 self.U.loc[t,(j,k)] = D - self.S.loc[t,(j,k)] #update unfulfilled orders
 
         # calculate profit
         for j in self.main_nodes:
             a = self.alpha
-            SR = np.sum([self.graph.edges[(j,k)]['p'] * self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #sales revenue
-            PC = np.sum([self.graph.edges[(k,j)]['p'] * self.R.loc[t,(k,j)] for k in self.graph.predecessors(j)]) #purchasing costs
+            SR = np.sum([self.S.loc[t,(j,k)] * self.graph.edges[(j,k)]['p'] for k in self.graph.successors(j)]) #sales revenue
+            PC = np.sum([self.R.loc[t,(k,j)] * self.graph.edges[(k,j)]['p'] for k in self.graph.predecessors(j)]) #purchasing costs
             if j not in self.rawmat:
                 HC = self.graph.nodes[j]['h'] * self.X.loc[t+1,j] + np.sum([self.graph.edges[(k,j)]['g'] * self.Y.loc[t+1,(k,j)] for k in self.graph.predecessors(j)]) #holding costs
             else:
                 HC = 0
             if j in self.factory:
-                OC = self.graph.nodes[j]['o'] / self.graph.nodes[j]['v'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
+                OC = self.graph.nodes[j]['v'] / self.graph.nodes[j]['o'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
             else:
                 OC = 0
             if j in self.retail:
                 UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
             else:
                 UP = 0
-            self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
-        
+            self.P.loc[t,j] = t**a * (HC - OC - SR - PC - UP)
+    
         # update period
         self.period += 1
 
         # set reward (profit from current timestep)
         reward = self.P.loc[t,:].sum()
-        
+    
         # determine if simulation should terminate
         if self.period >= self.num_periods:
             done = True
