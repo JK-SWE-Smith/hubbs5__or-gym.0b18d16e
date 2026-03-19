@@ -168,7 +168,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                                    (8,6,{'L': 0,
                                          'p': 0.200,
                                          'g': 0.000})])
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
 
@@ -182,7 +182,7 @@ class NetInvMgmtMasterEnv(gym.Env):
             else:
                 # Placeholder to avoid key errors
                 self.graph.edges[link]['user_D'] = 0
-        
+    
         self.num_nodes = self.graph.number_of_nodes()
         self.adjacency_matrix = np.vstack(self.graph.edges())
         # Set node levels
@@ -243,10 +243,10 @@ class NetInvMgmtMasterEnv(gym.Env):
         assert self.backlog == False or self.backlog == True, "The backlog parameter must be a boolean."
         assert self.graph.number_of_nodes() >= 2, "The minimum number of nodes is 2. Please try again"
         assert self.alpha>0 and self.alpha<=1, "alpha must be in the range (0, 1]."
-        
+    
         # set random generation seed (unless using user demands)
         self.seed(self.seed_int)
-        
+    
         # action space (reorder quantities for each node for each supplier; list)
         # An action is defined for every node
         num_reorder_links = len(self.reorder_links) 
@@ -257,11 +257,11 @@ class NetInvMgmtMasterEnv(gym.Env):
             for e in self.graph.edges() if 'L' in self.graph.edges[e]])
         self.lead_times = {e: self.graph.edges[e]['L'] 
             for e in self.graph.edges() if 'L' in self.graph.edges[e]}
-        self.obs_dim = self.pipeline_length + len(self.main_nodes) + len(self.retail_links)
+        self.obs_dim = self.pipeline_length + len(self.retail_links)
         # self.pipeline_length = len(self.main_nodes)*(self.lt_max+1)
         self.action_space = gym.spaces.Box(
             low=np.zeros(num_reorder_links),
-            high=np.ones(num_reorder_links)*(self.init_inv_max + self.capacity_max*self.num_periods), 
+            high=np.ones(num_reorder_links)*(self.init_inv_max + self.num_periods), 
             dtype=np.float64)
         # observation space (total inventory at each node, which is any integer value)
         self.observation_space = gym.spaces.Box(
