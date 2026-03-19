@@ -143,7 +143,7 @@ class VehicleRoutingEnv(gym.Env):
             self.pickup_order(action)
         elif action <= 3 * self.max_orders:
             self.deliver_order(action)
-        elif action <= 3 * self.max_orders + self.n_restaurants:
+        elif action <= 3 + self.n_restaurants:
             self.return_to_restaurant(action)
         else:
             raise Exception(
