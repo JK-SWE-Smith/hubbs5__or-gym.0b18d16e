@@ -130,7 +130,7 @@ class VMPackingEnv(gym.Env):
         return np.vstack([np.arange(n)/n, cpu_demand/100, mem_demand]).T
 
     def step(self, action):
-        return self._STEP(action)
+        return self._STEP(action + 1)
 
     def reset(self):
         return self._RESET()
