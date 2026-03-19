@@ -336,9 +336,14 @@ class NetInvMgmtMasterEnv(gym.Env):
         return self.state
 
     def _update_state(self):
-        # State is a concatenation of demand, inventory, and pipeline at each time step
-        demand = np.hstack([self.D[d].iloc[self.period] for d in self.retail_links])
-        inventory = np.hstack([self.X[n].iloc[self.period] for n in self.main_nodes])
+        for p, v in zip(_pipeline, self.lead_times.values()):
+            if v == 0:
+                continue
+            if len(p) <= v:
+                pipe = np.zeros(v)
+                pipe[-len(p):] += p
+            pipeline.append(pipe)
+        pipeline = []
 
         # Pipeline values won't be of proper dimension if current
         # current period < lead time. We need to add 0's as padding.
@@ -348,16 +353,11 @@ class NetInvMgmtMasterEnv(gym.Env):
         else:
             _pipeline = [self.Y[k].iloc[max(self.period-v,0):self.period].values
                 for k, v in self.lead_times.items()]
-        pipeline = []
-        for p, v in zip(_pipeline, self.lead_times.values()):
-            if v == 0:
-                continue
-            if len(p) <= v:
-                pipe = np.zeros(v)
-                pipe[-len(p):] += p
-            pipeline.append(pipe)
-        pipeline = np.hstack(pipeline)
+        inventory = np.hstack([self.X[n].iloc[self.period] for n in self.main_nodes])
+        # State is a concatenation of demand, inventory, and pipeline at each time step
+        demand = np.hstack([self.D[d].iloc[self.period] for d in self.retail_links])
         self.state = np.hstack([demand, inventory, pipeline])
+        pipeline = np.hstack(pipeline)
     
     def _STEP(self, action):
         '''
