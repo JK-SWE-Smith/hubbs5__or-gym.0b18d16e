@@ -129,7 +129,8 @@ class BinPackingEnv(gym.Env):
             return state
     
     def get_item(self):
-        return np.random.choice(self.item_sizes, p=self.item_probs)
+        """TODO: Implement this function"""
+        return self.np_random.choice(self.item_sizes, p=self.item_probs)
         
     def sample_action(self):
         return self.action_space.sample()
