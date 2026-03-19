@@ -184,7 +184,7 @@ class TSPEnv(gym.Env):
     def reset(self):
         return self._RESET()
 
-class TSPDistCost(TSPEnv):
+class TSPDistCost():
     '''
     Fully connected network with distance-based cost.
 
