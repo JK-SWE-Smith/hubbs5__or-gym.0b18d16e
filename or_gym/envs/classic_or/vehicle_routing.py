@@ -418,7 +418,7 @@ class VehicleRoutingEnv(gym.Env):
         return zones
 
     def step(self, action):
-        return self._STEP(action)
+        return self._step(action)
 
     def reset(self):
         return self._RESET()
