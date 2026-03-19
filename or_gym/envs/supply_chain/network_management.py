@@ -474,9 +474,6 @@ class NetInvMgmtMasterEnv(gym.Env):
         '''
         return self.action_space.sample()
 
-    def step(self, action):
-        return self._STEP(action)
-
     def reset(self):
         return self._RESET()
 
