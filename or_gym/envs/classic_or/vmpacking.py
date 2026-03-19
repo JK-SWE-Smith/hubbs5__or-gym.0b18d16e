@@ -79,10 +79,10 @@ class VMPackingEnv(gym.Env):
         done = False
         pm_state = self.state["state"][:-1]
         demand = self.state["state"][-1, 1:]
-        
+    
         if action < 0 or action >= self.n_pms:
             raise ValueError("Invalid action: {}".format(action))
-            
+        
         elif any(pm_state[action, 1:] + demand > 1 + self.tol):
             # Demand doesn't fit into PM
             reward = -1000
@@ -91,10 +91,8 @@ class VMPackingEnv(gym.Env):
             if pm_state[action, 0] == 0:
                 # Open PM if closed
                 pm_state[action, 0] = 1
-            pm_state[action, self.load_idx] += demand
-            reward = np.sum(pm_state[:, 0] * (pm_state[:,1:].sum(axis=1) - 2))
             self.assignment[self.current_step] = action
-            
+        
         self.current_step += 1
         if self.current_step >= self.step_limit:
             done = True
