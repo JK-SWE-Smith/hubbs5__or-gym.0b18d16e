@@ -108,13 +108,10 @@ class TSPEnv(gym.Env):
         # Set value to 0 if connection doesn't exist
         visited = np.array([bool(min(v, 1))
             for v in self.visit_log.values()])
-        node_connections[:, visited] = -1
-        node_connections[np.where(self.adjacency_matrix==0)] = 0
 
         connections = node_connections.flatten().astype(int)
         obs = np.hstack([self.current_node, connections], dtype=np.int32)
         if self.mask:
-            mask = node_connections[self.current_node]
             # mask = np.array([1 if c==1 and v==0 else 0 
             #     for c, v in zip(cons_from_node, self.visit_log.values())])
             state = {
@@ -123,7 +120,7 @@ class TSPEnv(gym.Env):
                 "state": obs,
             }
         else:
-            state = obs.copy()
+            pass
 
         return state
         
@@ -301,7 +298,7 @@ class TSPDistCost(TSPEnv):
                 "state": obs
             }
         else:
-            state = obs.copy()
+            pass
         return state
 
     def step(self, action):
