@@ -377,14 +377,8 @@ class VehicleRoutingEnv(gym.Env):
                 direction = 3
             elif x_diff < 0:
                 direction = 2
-            elif abs(x_diff) == abs(y_diff):  # 0 == 0
-                # Do nothing
-                direction = None
         else:
-            if y_diff > 0:
-                direction = 1
-            elif y_diff < 0:
-                direction = 0
+            pass
         print('direction ',direction)
         self._move_driver(direction)
 
