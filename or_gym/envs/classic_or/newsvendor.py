@@ -105,18 +105,25 @@ class NewsvendorEnv(gym.Env):
         return self.state, reward, done, {}
 
     def _RESET(self):
-        # Randomize costs
-        self.price = max(1, np.random.rand() * self.p_max)
-        self.cost = max(1, np.random.rand() * self.price)
-        self.h = np.random.rand() * min(self.cost, self.h_max)
-        self.k = np.random.rand() * self.k_max
-        self.mu = np.random.rand() * self.mu_max
-        self.state = np.zeros(self.obs_dim, dtype=np.float32)
-        self.state[:5] = np.array([self.price, self.cost, self.h,
-            self.k, self.mu])
-
+        """TODO: Implement this function"""
+        # Sample random parameters for the environment
+        self.price = self.np_random.uniform(0, self.p_max)
+        self.cost = self.np_random.uniform(0, self.p_max)
+        self.h = self.np_random.uniform(0, self.h_max)
+        self.k = self.np_random.uniform(0, self.k_max)
+        self.mu = self.np_random.uniform(0, self.mu_max)
+    
+        # Initialize state: [p, c, h, k, mu, inventory in pipeline...]
+        # The pipeline (lead time queue) starts with zeros
+        pipeline = np.zeros(self.lead_time, dtype=np.float32)
+        self.state = np.hstack([
+            np.array([self.price, self.cost, self.h, self.k, self.mu], dtype=np.float32),
+            pipeline
+        ])
+    
+        # Reset step counter
         self.step_count = 0
-
+    
         return self.state
 
     def reset(self):
