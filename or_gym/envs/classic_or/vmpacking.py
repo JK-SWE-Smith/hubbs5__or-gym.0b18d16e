@@ -39,27 +39,42 @@ class VMPackingEnv(gym.Env):
         limit is reached.
     '''
     def __init__(self, *args, **kwargs):
-        self.cpu_capacity = 1
-        self.mem_capacity = 1
-        self.t_interval = 20
-        self.tol = 1e-5
-        self.step_limit = int(60 * 24 / self.t_interval)
-        self.n_pms = 50
-        self.load_idx = np.array([1, 2])
-        self.seed = 0
-        self.mask = True
-        assign_env_config(self, kwargs)
-        self.action_space = spaces.Discrete(self.n_pms)
-
-        if self.mask:
-            self.observation_space = spaces.Dict({
-                "action_mask": spaces.Box(0, 1, shape=(self.n_pms,), dtype=np.uint8),
-                "avail_actions": spaces.Box(0, 1, shape=(self.n_pms,), dtype=np.uint8),
-                "state": spaces.Box(0, 1, shape=(self.n_pms+1, 3), dtype=np.float32)
-            })
-        else:
-            self.observation_space = spaces.Box(0, 1, shape=(self.n_pms+1, 3), dtype=np.float32)
-        self.reset()
+            """TODO: Implement this function"""
+            # Assign environment configuration
+            env_config = {
+                'n_pms': 10,
+                'step_limit': 50,
+                'mask': True,
+                'tol': 1e-6,
+            }
+            assign_env_config(env_config, kwargs)
+        
+            self.n_pms = env_config['n_pms']
+            self.step_limit = env_config['step_limit']
+            self.mask = env_config['mask']
+            self.tol = env_config['tol']
+        
+            # Index for CPU and memory load in state [binary, CPU, mem]
+            self.load_idx = [1, 2]
+        
+            # Action space: discrete choice of which PM to assign VM to
+            self.action_space = spaces.Discrete(self.n_pms)
+        
+            # Observation space
+            # PM state: [open binary, CPU load, Mem load] for each PM
+            # Current demand: [step, CPU demand, Mem demand]
+            pm_obs = spaces.Box(low=0, high=1, shape=(self.n_pms, 3), dtype=np.float32)
+            demand_obs = spaces.Box(low=0, high=1, shape=(3,), dtype=np.float32)
+            self.observation_space = spaces.Tuple((pm_obs, demand_obs))
+        
+            # Seed for reproducibility
+            self.seed()
+        
+            # Initialize state variables
+            self.current_step = 0
+            self.assignment = {}
+            self.demand = None
+            self.state = None
         
     def _RESET(self):
         self.demand = self.generate_demand()
@@ -78,11 +93,11 @@ class VMPackingEnv(gym.Env):
     def _STEP(self, action):
         done = False
         pm_state = self.state["state"][:-1]
-        demand = self.state["state"][-1, 1:]
-        
+        demand = self.state["state"][:, -1]
+    
         if action < 0 or action >= self.n_pms:
             raise ValueError("Invalid action: {}".format(action))
-            
+        
         elif any(pm_state[action, 1:] + demand > 1 + self.tol):
             # Demand doesn't fit into PM
             reward = -1000
@@ -94,7 +109,7 @@ class VMPackingEnv(gym.Env):
             pm_state[action, self.load_idx] += demand
             reward = np.sum(pm_state[:, 0] * (pm_state[:,1:].sum(axis=1) - 2))
             self.assignment[self.current_step] = action
-            
+        
         self.current_step += 1
         if self.current_step >= self.step_limit:
             done = True
