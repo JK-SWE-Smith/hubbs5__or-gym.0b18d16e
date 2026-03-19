@@ -319,7 +319,7 @@ class VehicleRoutingEnv(gym.Env):
 
     def _get_order_from_zone(self, zone, n):
         delivery_loc = random.choice(self.zone_loc[zone])
-        restaurant_idx = np.random.choice(self.n_restaurants)
+        restaurant_idx = np.random.choice(self.n_restaurants, self.n_restaurants)
         value = truncnorm.rvs(0,
                               (self.order_reward_max[zone] -
                                self.order_reward_min[zone])
@@ -328,8 +328,8 @@ class VehicleRoutingEnv(gym.Env):
                               self.half_norm_scale_reward_per_zone[zone])
         return {'Number': n,
                 'Status': 1,
-                'RestaurantID': restaurant_idx,
-                'DeliveryLoc': delivery_loc,
+                'RestaurantID': delivery_loc,
+                'DeliveryLoc': restaurant_idx,
                 'Time': 0,
                 'Value': value}
 
