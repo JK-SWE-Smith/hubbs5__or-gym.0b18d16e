@@ -49,7 +49,7 @@ class VMPackingEnv(gym.Env):
         self.seed = 0
         self.mask = True
         assign_env_config(self, kwargs)
-        self.action_space = spaces.Discrete(self.n_pms)
+        self.action_space = spaces.Discrete(self.n_pms + 1)
 
         if self.mask:
             self.observation_space = spaces.Dict({
