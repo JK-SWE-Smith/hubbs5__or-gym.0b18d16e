@@ -411,7 +411,6 @@ class VehicleRoutingEnv(gym.Env):
         for k, v in zones.items():
             for r in self.restaurant_loc:
                 try:
-                    loc_to_remove = v.index(r)
                     del zones[k][loc_to_remove]
                 except ValueError:
                     pass
