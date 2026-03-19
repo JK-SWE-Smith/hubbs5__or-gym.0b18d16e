@@ -12,7 +12,7 @@ import numpy as np
 from scipy.stats import truncnorm
 
 
-class VehicleRoutingEnv(gym.Env):
+class VehicleRoutingEnv():
     '''
     Dynamic Vehicle Routing Problem
 
