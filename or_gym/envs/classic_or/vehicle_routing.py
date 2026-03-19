@@ -243,14 +243,12 @@ class VehicleRoutingEnv(gym.Env):
 
     def _update_state(self):
         self._update_orders()
-        # Placeholder for order data
         order_array = np.zeros((self.max_orders, 6))
         try:
             order_data = np.hstack([v1 for v in self.order_dict.values()
                                     for v1 in v.values()]).reshape(-1, 7)
-            order_array[order_data[:, 0].astype(int)] += order_data[:, 1:]
+            order_array[order_data[:, 0].astype(int)] += order_data[:, :-1]
         except ValueError:
-            # Occurs when order_data is empty
             pass
         state = np.hstack([
             np.hstack(self.restaurant_loc),
