@@ -301,7 +301,7 @@ class TSPDistCost(TSPEnv):
                 "state": obs
             }
         else:
-            state = obs.copy()
+            pass
         return state
 
     def step(self, action):
