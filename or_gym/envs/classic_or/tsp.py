@@ -67,18 +67,15 @@ class TSPEnv(gym.Env):
         self.reset()
         
     def _STEP(self, action):
-        done = False
         connections = self.node_dict[self.current_node]
         # Invalid action
         if action not in connections:
             reward = self.invalid_action_cost
         # Move to new node
         else:
-            self.current_node = action
             reward = self.move_cost
             self.visit_log[self.current_node] += 1
-            
-        self.state = self._update_state()
+        
         self.step_count += 1
         # See if all nodes have been visited
         unique_visits = sum([1 if v > 0 else 0 
@@ -88,7 +85,7 @@ class TSPEnv(gym.Env):
             reward += 1000
         if self.step_count >= self.step_limit:
             done = True
-            
+        
         return self.state, reward, done, {}
         
     def _RESET(self):
@@ -102,29 +99,25 @@ class TSPEnv(gym.Env):
         return self.state
         
     def _update_state(self):
-        node_connections = self.adjacency_matrix.copy()
-        # Set value to 1 for existing, un-visited nodes
-        # Set value to -1 for existing, visited nodes
-        # Set value to 0 if connection doesn't exist
-        visited = np.array([bool(min(v, 1))
-            for v in self.visit_log.values()])
-        node_connections[:, visited] = -1
-        node_connections[np.where(self.adjacency_matrix==0)] = 0
-
-        connections = node_connections.flatten().astype(int)
-        obs = np.hstack([self.current_node, connections], dtype=np.int32)
+        """TODO: Implement this function"""
+        # Get adjacency matrix and flatten it
+        adj = self.adjacency_matrix.flatten()
+        # Create observation with current node and adjacency matrix
+        obs = np.hstack([self.current_node, adj])
+    
         if self.mask:
-            mask = node_connections[self.current_node]
-            # mask = np.array([1 if c==1 and v==0 else 0 
-            #     for c, v in zip(cons_from_node, self.visit_log.values())])
+            # Create mask of valid actions (connected nodes)
+            mask = np.zeros(self.N, dtype=np.int8)
+            connections = self.node_dict[self.current_node]
+            mask[connections] = 1
             state = {
+                "avail_actions": np.ones(self.N, dtype=np.int8),
                 "action_mask": mask,
-                "avail_actions": np.ones(self.N, dtype=np.uint8),
-                "state": obs,
+                "state": obs
             }
         else:
             state = obs.copy()
-
+    
         return state
         
     def _generate_connections(self):
