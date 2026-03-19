@@ -92,12 +92,13 @@ class TSPEnv(gym.Env):
         return self.state, reward, done, {}
         
     def _RESET(self):
-        self.step_count = 0
+        """TODO: Implement this function"""
         self._generate_connections()
+        self.step_count = 0
         self.current_node = np.random.choice(self.nodes)
-        self.visit_log = {n: 0 for n in self.nodes}
-        self.visit_log[self.current_node] += 1
-        
+        self.visit_log = {node: 0 for node in self.nodes}
+        self.visit_log[self.current_node] = 1
+    
         self.state = self._update_state()
         return self.state
         
