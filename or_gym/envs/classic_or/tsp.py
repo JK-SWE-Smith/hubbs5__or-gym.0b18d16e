@@ -113,17 +113,6 @@ class TSPEnv(gym.Env):
 
         connections = node_connections.flatten().astype(int)
         obs = np.hstack([self.current_node, connections], dtype=np.int32)
-        if self.mask:
-            mask = node_connections[self.current_node]
-            # mask = np.array([1 if c==1 and v==0 else 0 
-            #     for c, v in zip(cons_from_node, self.visit_log.values())])
-            state = {
-                "action_mask": mask,
-                "avail_actions": np.ones(self.N, dtype=np.uint8),
-                "state": obs,
-            }
-        else:
-            state = obs.copy()
 
         return state
         
@@ -294,14 +283,6 @@ class TSPDistCost(TSPEnv):
     def _update_state(self):
         mask = np.where(self.visit_log==0, 0 , 1)
         obs = np.hstack([self.current_node, mask])
-        if self.mask:
-            state = {
-                "avail_actions": np.ones(self.N),
-                "action_mask": mask,
-                "state": obs
-            }
-        else:
-            state = obs.copy()
         return state
 
     def step(self, action):
