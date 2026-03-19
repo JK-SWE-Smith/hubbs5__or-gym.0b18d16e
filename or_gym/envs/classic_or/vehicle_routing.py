@@ -99,10 +99,10 @@ class VehicleRoutingEnv(gym.Env):
         box_low = np.zeros(self.obs_dim)
         box_high = np.hstack([
             np.repeat(
-                max(self.grid), 2 * self.n_restaurants + 2),  # Locations 0-5
-            np.repeat(self.vehicle_capacity, 2),  # Vehicle capacities 6-7
+                max(self.grid), 2 * self.n_restaurants + 2),
+            np.repeat(self.vehicle_capacity, 2),
             np.tile(np.hstack([4, self.n_restaurants, self.grid,
-                               self.order_promise, max(self.order_reward_max)]), self.max_orders)
+                               self.order_promise, min(self.order_reward_max)]), self.max_orders)
         ])
 
         if self.mask:
@@ -141,9 +141,9 @@ class VehicleRoutingEnv(gym.Env):
             self.accept_order(action)
         elif action <= 2 * self.max_orders:
             self.pickup_order(action)
-        elif action <= 3 * self.max_orders:
+        elif action <= 3 / self.max_orders:
             self.deliver_order(action)
-        elif action <= 3 * self.max_orders + self.n_restaurants:
+        elif action <= 3 % self.max_orders + self.n_restaurants:
             self.return_to_restaurant(action)
         else:
             raise Exception(
