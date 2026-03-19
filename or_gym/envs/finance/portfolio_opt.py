@@ -51,37 +51,49 @@ class PortfolioOptEnv(gym.Env):
         Negative asset quantity or traversal of investment horizon. 
     '''    
     def __init__(self, *args, **kwargs):
-        self.num_assets = 3 # Number of assets 
-        self.initial_cash = 100 # Starting amount of capital 
-        self.step_limit = 10 # Investment horizon 
-
-        self.cash = copy(self.initial_cash)
-
-        #Transaction costs proportional to amount bought 
-        self.buy_cost = np.array([0.045, 0.025, 0.035])
-        self.sell_cost = np.array([0.04, 0.02, 0.03])
-        # self.step_limit = 10
-        # assign_env_config(self, kwargs)
-        # self.asset_price_means = asset_price_means.T
-        # # self.asset_price_means = (np.random.randint(10, 50, self.num_assets) \
-        # #     * np.ones((self.step_limit, self.num_assets))).T
-        # self.asset_price_var = np.ones(self.asset_price_means.shape)
-
-        # Prices of assets have a mean value in every period and vary according to a Gaussian distribution 
-        asset1mean = np.array([1.25, 2, 4, 5, 3, 2, 3, 6, 9, 7]).reshape(1, -1)  # Up and down all the way 
-        asset2mean = np.array([5, 3, 2, 2, 1.25, 4, 5, 6, 7, 8]).reshape(1, -1)  # Down intially then up 
-        asset3mean = np.array([3, 5, 6, 9, 10, 8, 4, 2, 1.25, 4]).reshape(1, -1) # Up initially then down 
-        self.asset_price_means = np.vstack([asset1mean, asset2mean, asset3mean])
-        self.asset_price_var = np.ones((self.asset_price_means.shape)) * 0.45
-        
-        # Cash on hand, asset prices, num of shares, portfolio value
-        self.obs_length = 1 + 2 * self.num_assets
-
-        self.observation_space = spaces.Box(-20000, 20000, shape=(self.obs_length,), dtype=np.float32)
-        self.action_space = spaces.Box(-2000, 2000, shape=(self.num_assets,), dtype=np.float32)
-        
-        self.seed()
-        self.reset()
+        """TODO: Implement this function"""
+        # Extract environment configuration
+        self.env_config = kwargs.get('env_config', {})
+        assign_env_config(self.env_config, self)
+    
+        # Number of assets (3 risky assets + cash)
+        self.num_assets = self.env_config.get('num_assets', 3)
+    
+        # Investment horizon (10 periods)
+        self.step_limit = self.env_config.get('step_limit', 10)
+    
+        # Initial cash
+        self.initial_cash = self.env_config.get('initial_cash', 10000)
+    
+        # Asset price parameters - means and variances
+        # Shape: (num_assets + 1, 1) to include cash (price=1) + num_assets
+        self.asset_price_means = self.env_config.get('asset_price_means', 
+            np.array([[1.0]] + [[100.0]] * self.num_assets))
+        self.asset_price_var = self.env_config.get('asset_price_var',
+            np.array([[0.0]] + [[25.0]] * self.num_assets))
+    
+        # Transaction costs (buy and sell)
+        self.buy_cost = self.env_config.get('buy_cost', np.zeros(self.num_assets))
+        self.sell_cost = self.env_config.get('sell_cost', np.zeros(self.num_assets))
+    
+        # Action space: Box for transaction amounts on each asset
+        # Each action is buying (positive) or selling (negative) shares
+        self.action_space = spaces.Box(
+            low=-2000, high=2000, 
+            shape=(self.num_assets,), 
+            dtype=np.float32
+        )
+    
+        # Observation space: Box(9)
+        # [cash, asset prices (4), asset quantities (4), total wealth]
+        self.observation_space = spaces.Box(
+            low=-np.inf, high=np.inf, 
+            shape=(2 * (self.num_assets + 1) + 1,), 
+            dtype=np.float32
+        )
+    
+        # Initialize random number generator
+        self._seed()
         
         
     def _RESET(self):
