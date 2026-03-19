@@ -15,7 +15,7 @@ from collections import deque
 import matplotlib.pyplot as plt
 
 class NetInvMgmtMasterEnv(gym.Env):
-    '''
+    """
     The supply network environment is structured as follows:
     
     It is a multi-period multi-node production-inventory system for 
@@ -56,9 +56,10 @@ class NetInvMgmtMasterEnv(gym.Env):
     5) Surpluss inventory is held at each stage at a holding cost. 
         Pipeline inventories also incur a cost for each period in the pipeline.
         
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
-        '''
+        """
         num_periods = number of periods in simulation.
         Node specific parameters:
             - I0 = initial inventory.
@@ -89,202 +90,103 @@ class NetInvMgmtMasterEnv(gym.Env):
         user_D = dictionary containing user specified demand (list) for each (retail, market) pair at
             each time period in the simulation. If all zeros, ignored; otherwise, demands will be taken from this list.
         sample_path = dictionary specifying if is user_D (for each (retail, market) pair) is sampled from demand_dist.
-        '''
-        # set default (arbitrary) values when creating environment (if no args or kwargs are given)
-        self._max_rewards = 2000
-        self.num_periods = 30
-        self.backlog = True
-        self.alpha = 1.00
-        self.seed_int = 0
-        self.user_D = {(1,0): np.zeros(self.num_periods)}
-        self.sample_path = {(1,0): False}
-        self._max_rewards = 2000
-
-        # create graph
-        self.graph = nx.DiGraph()
-        # Market 
-        self.graph.add_nodes_from([0])
-        # Retailer
-        self.graph.add_nodes_from([1], I0 = 100,
-                                        h = 0.030)
-        # Distributors
-        self.graph.add_nodes_from([2], I0 = 110,
-                                        h = 0.020)
-        self.graph.add_nodes_from([3], I0 = 80,
-                                        h = 0.015)
-        # Manufacturers
-        self.graph.add_nodes_from([4], I0 = 400,
-                                        C = 90,
-                                        o = 0.010,
-                                        v = 1.000,
-                                        h = 0.012)
-        self.graph.add_nodes_from([5], I0 = 350,
-                                        C = 90,
-                                        o = 0.015,
-                                        v = 1.000,
-                                        h = 0.013)
-        self.graph.add_nodes_from([6], I0 = 380,
-                                        C = 80,
-                                        o = 0.012,
-                                        v = 1.000,
-                                        h = 0.011)
-        # Raw materials
-        self.graph.add_nodes_from([7, 8])
-        # Links
-        self.graph.add_edges_from([(1,0,{'p': 2.000,
-                                         'b': 0.100,
-                                         'demand_dist': poisson,
-                                         'dist_param': {'mu': 20}}),
-                                   (2,1,{'L': 5,
-                                         'p': 1.500,
-                                         'g': 0.010}),
-                                   (3,1,{'L': 3,
-                                         'p': 1.600,
-                                         'g': 0.015}),
-                                   (4,2,{'L': 8,
-                                         'p': 1.000,
-                                         'g': 0.008}),
-                                   (4,3,{'L': 10,
-                                         'p': 0.800,
-                                         'g': 0.006}),
-                                   (5,2,{'L': 9,
-                                         'p': 0.700,
-                                         'g': 0.005}),
-                                   (6,2,{'L': 11,
-                                         'p': 0.750,
-                                         'g': 0.007}),
-                                   (6,3,{'L': 12,
-                                         'p': 0.800,
-                                         'g': 0.004}),
-                                   (7,4,{'L': 0,
-                                         'p': 0.150,
-                                         'g': 0.000}),
-                                   (7,5,{'L': 1,
-                                         'p': 0.050,
-                                         'g': 0.005}),
-                                   (8,5,{'L': 2,
-                                         'p': 0.070,
-                                         'g': 0.002}),
-                                   (8,6,{'L': 0,
-                                         'p': 0.200,
-                                         'g': 0.000})])
-        
-        # add environment configuration dictionary and keyword arguments
+        """
+        # Assign configuration parameters
         assign_env_config(self, kwargs)
-
-        # Save user_D and sample_path to graph metadata
-        for link in self.user_D.keys():
-            d = self.user_D[link]
-            if np.sum(d) != 0:
-                self.graph.edges[link]['user_D'] = d
-                if link in self.sample_path.keys():
-                    self.graph.edges[link]['sample_path'] = self.sample_path[link]
-            else:
-                # Placeholder to avoid key errors
-                self.graph.edges[link]['user_D'] = 0
         
-        self.num_nodes = self.graph.number_of_nodes()
-        self.adjacency_matrix = np.vstack(self.graph.edges())
-        # Set node levels
-        self.levels = {}
-        self.levels['retailer'] = np.array([1])
-        self.levels['distributor'] = np.unique(np.hstack(
-            [list(self.graph.predecessors(i)) for i in self.levels['retailer']]))
-        self.levels['manufacturer'] = np.unique(np.hstack(
-            [list(self.graph.predecessors(i)) for i in self.levels['distributor']]))
-        self.levels['raw_materials'] = np.unique(np.hstack(
-            [list(self.graph.predecessors(i)) for i in self.levels['manufacturer']]))
-
-        self.level_col = {'retailer': 0,
-                    'distributor': 1,
-                    'manufacturer': 2,
-                    'raw_materials': 3}
-
-        self.market = [j for j in self.graph.nodes() if len(list(self.graph.successors(j))) == 0]
-        self.distrib = [j for j in self.graph.nodes() if 'C' not in self.graph.nodes[j] and 'I0' in self.graph.nodes[j]]
-        self.retail = [j for j in self.graph.nodes() if len(set.intersection(set(self.graph.successors(j)), set(self.market))) > 0]
-        self.factory = [j for j in self.graph.nodes() if 'C' in self.graph.nodes[j]]
-        self.rawmat = [j for j in self.graph.nodes() if len(list(self.graph.predecessors(j))) == 0]
-        self.main_nodes = np.sort(self.distrib + self.factory)
-        self.reorder_links = [e for e in self.graph.edges() if 'L' in self.graph.edges[e]] #exclude links to markets (these cannot have lead time 'L')
-        self.retail_links = [e for e in self.graph.edges() if 'L' not in self.graph.edges[e]] #links joining retailers to markets
-        self.network_links = [e for e in self.graph.edges()] #all links involved in sale in the network
-
-        # check inputs
-        assert set(self.graph.nodes()) == set.union(set(self.market),
-                                                    set(self.distrib),
-                                                    set(self.factory),
-                                                    set(self.rawmat)), "The union of market, distribution, factory, and raw material nodes is not equal to the system nodes."
-        for j in self.graph.nodes():
-            if 'I0' in self.graph.nodes[j]:
-                assert self.graph.nodes[j]['I0'] >= 0, "The initial inventory cannot be negative for node {}.".format(j)
-            if 'h' in self.graph.nodes[j]:
-                assert self.graph.nodes[j]['h'] >= 0, "The inventory holding costs cannot be negative for node {}.".format(j)
-            if 'C' in self.graph.nodes[j]:
-                assert self.graph.nodes[j]['C'] > 0, "The production capacity must be positive for node {}.".format(j)
-            if 'o' in self.graph.nodes[j]:
-                assert self.graph.nodes[j]['o'] >= 0, "The operating costs cannot be negative for node {}.".format(j)
-            if 'v' in self.graph.nodes[j]:
-                assert self.graph.nodes[j]['v'] > 0 and self.graph.nodes[j]['v'] <= 1, "The production yield must be in the range (0, 1] for node {}.".format(j)
-        for e in self.graph.edges():
-            if 'L' in self.graph.edges[e]:
-                assert self.graph.edges[e]['L'] >= 0, "The lead time joining nodes {} cannot be negative.".format(e)
-            if 'p' in self.graph.edges[e]:
-                assert self.graph.edges[e]['p'] >= 0, "The sales price joining nodes {} cannot be negative.".format(e)
-            if 'b' in self.graph.edges[e]:
-                assert self.graph.edges[e]['b'] >= 0, "The unfulfilled demand costs joining nodes {} cannot be negative.".format(e)
-            if 'g' in self.graph.edges[e]:
-                assert self.graph.edges[e]['g'] >= 0, "The pipeline inventory holding costs joining nodes {} cannot be negative.".format(e)
-            if 'sample_path' in self.graph.edges[e]:
-                assert isinstance(self.graph.edges[e]['sample_path'], bool), "When specifying if a user specified demand joining (retailer, market): {} is sampled from a distribution, sample_path must be a Boolean.".format(e)
-            if 'demand_dist' in self.graph.edges[e]:
-                dist = self.graph.edges[e]['demand_dist'] #extract distribution
-                assert dist.cdf(0,**self.graph.edges[e]['dist_param']), "Wrong parameters passed to the demand distribution joining (retailer, market): {}.".format(e)
-        assert self.backlog == False or self.backlog == True, "The backlog parameter must be a boolean."
-        assert self.graph.number_of_nodes() >= 2, "The minimum number of nodes is 2. Please try again"
-        assert self.alpha>0 and self.alpha<=1, "alpha must be in the range (0, 1]."
+        # Default parameters
+        self.num_periods = kwargs.get('num_periods', 30)
+        self.num_nodes = kwargs.get('num_nodes', 5)
+        self.I0 = kwargs.get('I0', [0, 50, 100, 0, 0])  # Initial inventory
+        self.C = kwargs.get('C', [200, 150, 100, 0, 0])  # Production capacity
+        self.v = kwargs.get('v', [1, 1, 1, 1, 1])  # Production yield
+        self.o = kwargs.get('o', [0, 5, 10, 0, 0])  # Operating cost
+        self.h = kwargs.get('h', [0, 1, 2, 0, 0])  # Holding cost
+        self.L = kwargs.get('L', {0: {1: 1}, 1: {2: 1}, 2: {3: 1}, 3: {4: 1}})  # Lead times
+        self.p = kwargs.get('p', {0: {1: 5}, 1: {2: 10}, 2: {3: 15}, 3: {4: 20}})  # Purchase price
+        self.b = kwargs.get('b', {3: {4: 50}})  # Backlog cost
+        self.g = kwargs.get('g', {0: {1: 0.5}, 1: {2: 0.5}, 2: {3: 0.5}, 3: {4: 0.5}})  # Pipeline holding cost
+        self.backlog = kwargs.get('backlog', True)
+        self.alpha = kwargs.get('alpha', 1)
+        self.seed_int = kwargs.get('seed_int', 0)
         
-        # set random generation seed (unless using user demands)
-        self.seed(self.seed_int)
+        # Demand distribution parameters
+        self.demand_dist = kwargs.get('demand_dist', lambda: poisson.rvs(mu=20))
+        self.dist_param = kwargs.get('dist_param', {'mu': 20})
         
-        # action space (reorder quantities for each node for each supplier; list)
-        # An action is defined for every node
-        num_reorder_links = len(self.reorder_links) 
-        self.lt_max = np.max([self.graph.edges[e]['L'] for e in self.graph.edges() if 'L' in self.graph.edges[e]])
-        self.init_inv_max = np.max([self.graph.nodes[j]['I0'] for j in self.graph.nodes() if 'I0' in self.graph.nodes[j]])
-        self.capacity_max = np.max([self.graph.nodes[j]['C'] for j in self.graph.nodes() if 'C' in self.graph.nodes[j]])
-        self.pipeline_length = sum([self.graph.edges[e]['L']
-            for e in self.graph.edges() if 'L' in self.graph.edges[e]])
-        self.lead_times = {e: self.graph.edges[e]['L'] 
-            for e in self.graph.edges() if 'L' in self.graph.edges[e]}
-        self.obs_dim = self.pipeline_length + len(self.main_nodes) + len(self.retail_links)
-        # self.pipeline_length = len(self.main_nodes)*(self.lt_max+1)
-        self.action_space = gym.spaces.Box(
-            low=np.zeros(num_reorder_links),
-            high=np.ones(num_reorder_links)*(self.init_inv_max + self.capacity_max*self.num_periods), 
-            dtype=np.float64)
-        # observation space (total inventory at each node, which is any integer value)
-        self.observation_space = gym.spaces.Box(
-            low=np.ones(self.obs_dim)*np.iinfo(np.int32).min,
-            high=np.ones(self.obs_dim)*np.iinfo(np.int32).max,
-            dtype=np.float64)
-            # low=-np.ones(self.pipeline_length)*(self.init_inv_max + self.capacity_max*self.num_periods)*10,
-            # high=np.ones(self.pipeline_length)*(self.init_inv_max + self.capacity_max*self.num_periods), 
-            # dtype=np.int32)
+        # User specified demand
+        self.user_D = kwargs.get('user_D', {})
+        self.sample_path = kwargs.get('sample_path', {})
+        
+        # Node types: 0=raw material, 1=production, 2=production, 3=distribution/retail, 4=market
+        self.node_types = kwargs.get('node_types', [0, 1, 2, 3, 4])
+        
+        # Build the supply chain network structure
+        self._build_network()
+        
+        # Initialize environment
+        self._reset()
+        
+        # Define action and observation spaces
+        self.action_space = self._get_action_space()
+        self.observation_space = self._get_observation_space()
 
-        # intialize
-        self.reset()
+    def _build_network(self):
+        """Build the supply chain network structure"""
+        # Create node list
+        self.nodes = list(range(self.num_nodes))
+        
+        # Identify node types
+        self.production_nodes = [i for i in self.nodes if self.node_types[i] in [1, 2]]
+        self.distribution_nodes = [i for i in self.nodes if self.node_types[i] == 3]
+        self.retail_nodes = [i for i in self.nodes if self.node_types[i] == 3]
+        self.market_nodes = [i for i in self.nodes if self.node_types[i] == 4]
+        self.raw_material_nodes = [i for i in self.nodes if self.node_types[i] == 0]
+        
+        # Build edges (supplier -> purchaser)
+        self.edges = []
+        for supplier in self.L:
+            for purchaser in self.L[supplier]:
+                self.edges.append((supplier, purchaser))
+        
+        # Reorder links (edges excluding market nodes)
+        self.reorder_links = [(s, p) for s, p in self.edges if self.node_types[p] != 4]
+        
+        # Demand edges (retail -> market)
+        self.demand_edges = [(r, m) for r, m in self.edges if self.node_types[m] == 4]
 
-    def seed(self,seed=None):
-        '''
+    def _get_action_space(self):
+        """Define action space"""
+        # Action is the number of units to order from each supplier
+        num_actions = len(self.reorder_links)
+        # Maximum order quantity is the maximum production capacity
+        max_order = max(self.C) if self.C else 100
+        return gym.spaces.Box(low=0, high=max_order, shape=(num_actions,), dtype=np.int32)
+
+    def _get_observation_space(self):
+        """Define observation space"""
+        # Observation includes: on-hand inventory, pipeline inventory, backlog
+        num_nodes = self.num_nodes
+        num_edges = len(self.edges)
+        
+        # Maximum values for scaling
+        max_inv = max(self.C) * self.num_periods if self.C else 1000
+        max_pipeline = max(self.C) * max([max(lt) for lt in self.L.values()]) if self.L else 100
+        
+        obs_dim = num_nodes + num_edges + num_nodes  # inventory + pipeline + backlog
+        return gym.spaces.Box(low=0, high=max(max_inv, max_pipeline), shape=(obs_dim,), dtype=np.float32)
+
+    def seed(self, seed=None):
+        """
         Set random number generation seed
-        '''
-        # seed random state
-        if seed != None:
-            np.random.seed(seed=int(seed))
-        
+        """
+        if seed is None:
+            seed = self.seed_int
+        self.np_random = np.random.RandomState(seed)
+        return [seed]
+
     def _RESET(self):
-        '''
+        """
         Create and initialize all variables and containers.
         Nomenclature:
             I = On hand inventory at the start of each period at each stage (except last one).
@@ -295,234 +197,426 @@ class NetInvMgmtMasterEnv(gym.Env):
             B = Backlog at each period at each stage.
             LS = Lost sales at each period at each stage.
             P = Total profit at each stage.
-        '''
-        T = self.num_periods
-        J = len(self.main_nodes)
-        RM = len(self.retail_links)  # number of retailer-market pairs
-        PS = len(self.reorder_links) # number of purchaser-supplier pairs in the network
-        SL = len(self.network_links) # number of edges in the network (excluding links form raw material nodes)
+        """
+        # Initialize random state
+        if not hasattr(self, 'np_random'):
+            self.seed(self.seed_int)
         
-        # simulation result lists
-        self.X=pd.DataFrame(data = np.zeros([T + 1, J]), 
-                            columns = self.main_nodes) # inventory at the beginning of each period
-        self.Y=pd.DataFrame(data = np.zeros([T + 1, PS]), 
-                            columns = pd.MultiIndex.from_tuples(self.reorder_links,
-                            names = ['Source','Receiver'])) # pipeline inventory at the beginning of each period
-        self.R=pd.DataFrame(data = np.zeros([T, PS]), 
-                            columns = pd.MultiIndex.from_tuples(self.reorder_links,
-                            names = ['Supplier','Requester'])) # replenishment orders
-        self.S=pd.DataFrame(data = np.zeros([T, SL]), 
-                            columns = pd.MultiIndex.from_tuples(self.network_links, 
-                            names = ['Seller','Purchaser'])) # units sold
-        self.D=pd.DataFrame(data = np.zeros([T, RM]), 
-                            columns = pd.MultiIndex.from_tuples(self.retail_links, 
-                            names = ['Retailer','Market'])) # demand at retailers
-        self.U=pd.DataFrame(data = np.zeros([T, RM]), 
-                            columns = pd.MultiIndex.from_tuples(self.retail_links, 
-                            names = ['Retailer','Market'])) # unfulfilled demand for each market - retailer pair
-        self.P=pd.DataFrame(data = np.zeros([T, J]), 
-                            columns = self.main_nodes) # profit at each node
+        # Time period
+        self.t = 0
         
-        # initializetion
-        self.period = 0 # initialize time
-        for j in self.main_nodes:
-            self.X.loc[0,j]=self.graph.nodes[j]['I0'] # initial inventory
-        self.Y.loc[0,:]=np.zeros(PS) # initial pipeline inventory
-        self.action_log = np.zeros([T, PS])
-
-        # set state
-        self._update_state()
+        # On-hand inventory at each node (except market nodes)
+        self.I = np.array([self.I0[i] if i < len(self.I0) else 0 for i in self.nodes])
+        
+        # Pipeline inventory: dictionary of deques for each edge
+        # T[supplier][purchaser] is a deque representing shipments in transit
+        self.T = {}
+        for supplier in self.L:
+            self.T[supplier] = {}
+            for purchaser in self.L[supplier]:
+                lead_time = self.L[supplier][purchaser]
+                # Each element in deque is (arrival_period, quantity)
+                self.T[supplier][purchaser] = deque(maxlen=lead_time + 1)
+                for _ in range(lead_time + 1):
+                    self.T[supplier][purchaser].append(0)
+        
+        # Replenishment orders placed at each period
+        self.R = {edge: 0 for edge in self.reorder_links}
+        
+        # Customer demand at each period (at the retailer)
+        self.D = {edge: 0 for edge in self.demand_edges}
+        
+        # Sales performed at each period at each stage
+        self.S = {i: 0 for i in self.nodes}
+        
+        # Backlog at each period at each stage (retailer -> market)
+        self.B = {edge: 0 for edge in self.demand_edges}
+        
+        # Lost sales at each period at each stage
+        self.LS = {edge: 0 for edge in self.demand_edges}
+        
+        # Total profit at each stage
+        self.P = {i: 0 for i in self.nodes}
+        
+        # Revenue from sales
+        self.revenue = 0
+        
+        # Costs
+        self.cost = 0
+        self.holding_cost = 0
+        self.backlog_cost = 0
+        self.purchase_cost = 0
+        self.pipeline_cost = 0
+        self.operating_cost = 0
+        
+        # History for tracking
+        self.history = {
+            'I': [self.I.copy()],
+            'T': [self._get_pipeline_inventory()],
+            'R': [],
+            'D': [],
+            'S': [self.S.copy()],
+            'B': [self.B.copy()],
+            'LS': [self.LS.copy()],
+            'P': [self.P.copy()],
+            'cost': [],
+            'revenue': []
+        }
+        
+        # Get initial observation
+        self.state = self._get_state()
         
         return self.state
 
-    def _update_state(self):
-        # State is a concatenation of demand, inventory, and pipeline at each time step
-        demand = np.hstack([self.D[d].iloc[self.period] for d in self.retail_links])
-        inventory = np.hstack([self.X[n].iloc[self.period] for n in self.main_nodes])
+    def _get_pipeline_inventory(self):
+        """Get total pipeline inventory for each edge"""
+        pipeline = {}
+        for supplier in self.T:
+            for purchaser in self.T[supplier]:
+                pipeline[(supplier, purchaser)] = sum(self.T[supplier][purchaser])
+        return pipeline
 
-        # Pipeline values won't be of proper dimension if current
-        # current period < lead time. We need to add 0's as padding.
-        if self.period == 0:
-            _pipeline = [[self.Y[k].iloc[0]]
-                for k, v in self.lead_times.items()]
-        else:
-            _pipeline = [self.Y[k].iloc[max(self.period-v,0):self.period].values
-                for k, v in self.lead_times.items()]
-        pipeline = []
-        for p, v in zip(_pipeline, self.lead_times.values()):
-            if v == 0:
-                continue
-            if len(p) <= v:
-                pipe = np.zeros(v)
-                pipe[-len(p):] += p
-            pipeline.append(pipe)
-        pipeline = np.hstack(pipeline)
-        self.state = np.hstack([demand, inventory, pipeline])
-    
+    def _update_state(self):
+        """Update state variables after each period"""
+        self.state = self._get_state()
+
+    def _get_state(self):
+        """Get current state as observation"""
+        # On-hand inventory
+        inv = self.I.copy()
+        
+        # Pipeline inventory
+        pipeline = np.zeros(len(self.edges))
+        for idx, (s, p) in enumerate(self.edges):
+            if s in self.T and p in self.T[s]:
+                pipeline[idx] = sum(self.T[s][p])
+        
+        # Backlog (only for demand edges)
+        backlog = np.zeros(self.num_nodes)
+        for edge in self.demand_edges:
+            retailer, market = edge
+            backlog[retailer] = self.B[edge]
+        
+        # Combine into state vector
+        state = np.concatenate([inv, pipeline, backlog])
+        return state.astype(np.float32)
+
     def _STEP(self, action):
-        '''
+        """
         Take a step in time in the multiperiod inventory management problem.
         action = number of units to request from each supplier.
             dictionary: keys are (supplier, purchaser) tuples
                         values are number of units requested from supplier
                         dimension = len(reorder_links) (number of edges joining all nodes, 
                                                         except market nodes)
-        '''
-        t = self.period
-        if type(action) != dict: # convert to dict if a list was given
-            action = {key: action[i] for i, key in enumerate(self.reorder_links)}
+        """
+        # Initialize period costs and revenues
+        period_revenue = 0
+        period_cost = 0
+        period_holding_cost = 0
+        period_backlog_cost = 0
+        period_purchase_cost = 0
+        period_pipeline_cost = 0
+        period_operating_cost = 0
         
-        # Place Orders
-        for key in action.keys():
-            request = round(max(action[key],0)) # force to integer value
-            supplier = key[0]
-            purchaser = key[1]
-            if supplier in self.rawmat:
-                self.R.loc[t,(supplier, purchaser)] = request # accept request since supply is unlimited
-                self.S.loc[t,(supplier, purchaser)] = request
-            elif supplier in self.distrib:
-                X_supplier = self.X.loc[t,supplier] # request limited by available inventory at beginning of period
-                self.R.loc[t,(supplier, purchaser)] = min(request, X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, X_supplier)
-            elif supplier in self.factory:
-                C = self.graph.nodes[supplier]['C'] # supplier capacity
-                v = self.graph.nodes[supplier]['v'] # supplier yield
-                X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
-                self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
+        # Convert action to dictionary if it's an array
+        if isinstance(action, np.ndarray):
+            action = {edge: max(0, int(action[i])) for i, edge in enumerate(self.reorder_links)}
+        
+        # Step 0: Place replenishment orders
+        self.R = action.copy()
+        
+        # Calculate purchase costs for orders placed
+        for edge in self.R:
+            supplier, purchaser = edge
+            if supplier in self.p and purchaser in self.p[supplier]:
+                period_purchase_cost += self.R[edge] * self.p[supplier][purchaser]
+        
+        # Step 1: Receive incoming shipments from pipeline
+        self._receive_shipments()
+        
+        # Step 2: Generate and fulfill customer demand
+        self._generate_demand()
+        self._fulfill_demand(period_revenue, period_backlog_cost)
+        
+        # Step 3: Process production at production nodes
+        self._process_production(period_operating_cost)
+        
+        # Step 4: Calculate holding costs
+        period_holding_cost = self._calculate_holding_cost()
+        
+        # Step 5: Calculate pipeline holding costs
+        period_pipeline_cost = self._calculate_pipeline_cost()
+        
+        # Sum up costs
+        period_cost = (period_holding_cost + period_backlog_cost + 
+                      period_purchase_cost + period_pipeline_cost + period_operating_cost)
+        
+        # Calculate profit (reward)
+        reward = period_revenue - period_cost
+        
+        # Apply discount factor
+        reward *= (self.alpha ** self.t)
+        
+        # Update cumulative costs and revenues
+        self.revenue += period_revenue
+        self.cost += period_cost
+        self.holding_cost += period_holding_cost
+        self.backlog_cost += period_backlog_cost
+        self.purchase_cost += period_purchase_cost
+        self.pipeline_cost += period_pipeline_cost
+        self.operating_cost += period_operating_cost
+        
+        # Store period results
+        self.history['R'].append(self.R.copy())
+        self.history['D'].append(self.D.copy())
+        self.history['I'].append(self.I.copy())
+        self.history['T'].append(self._get_pipeline_inventory())
+        self.history['S'].append(self.S.copy())
+        self.history['B'].append(self.B.copy())
+        self.history['LS'].append(self.LS.copy())
+        self.history['P'].append(self.P.copy())
+        self.history['cost'].append(period_cost)
+        self.history['revenue'].append(period_revenue)
+        
+        # Increment time period
+        self.t += 1
+        
+        # Check if done
+        done = self.t >= self.num_periods
+        
+        # Update state
+        self._update_state()
+        
+        info = {
+            'period': self.t,
+            'reward': reward,
+            'revenue': period_revenue,
+            'cost': period_cost,
+            'holding_cost': period_holding_cost,
+            'backlog_cost': period_backlog_cost,
+            'purchase_cost': period_purchase_cost,
+            'pipeline_cost': period_pipeline_cost,
+            'operating_cost': period_operating_cost,
+            'inventory': self.I.copy(),
+            'demand': {str(k): v for k, v in self.D.items()},
+            'sales': self.S.copy(),
+            'backlog': {str(k): v for k, v in self.B.items()},
+            'lost_sales': {str(k): v for k, v in self.LS.items()}
+        }
+        
+        return self.state, reward, done, info
+
+    def _receive_shipments(self):
+        """Receive incoming shipments from pipeline"""
+        for supplier in self.T:
+            for purchaser in self.T[supplier]:
+                # Get the shipment arriving this period (first element)
+                arriving = self.T[supplier][purchaser].popleft()
+                # Add to purchaser's inventory
+                if purchaser < len(self.I):
+                    self.I[purchaser] += arriving
+                # Add new shipment to the end of the queue
+                self.T[supplier][purchaser].append(0)
+
+    def _generate_demand(self):
+        """Generate customer demand at retail nodes"""
+        for edge in self.demand_edges:
+            retailer, market = edge
+            # Check if user specified demand for this edge
+            if self.user_D and edge in self.user_D:
+                user_demands = self.user_D[edge]
+                if self.t < len(user_demands):
+                    self.D[edge] = user_demands[self.t]
+                elif self.sample_path and self.sample_path.get(edge, False):
+                    self.D[edge] = self.demand_dist()
+                else:
+                    self.D[edge] = 0
+            else:
+                # Sample from demand distribution
+                self.D[edge] = self.demand_dist()
             
-        #Receive deliveries and update inventories
-        for j in self.main_nodes:
-            #update pipeline inventories
-            incoming = []
-            for k in self.graph.predecessors(j):
-                L = self.graph.edges[(k,j)]['L'] #extract lead time
-                if t - L >= 0: #check if delivery has arrived
-                    delivery = self.R.loc[t-L,(k,j)]
-                else:
-                    delivery = 0
-                incoming += [delivery] #update incoming material
-                self.Y.loc[t+1,(k,j)] = self.Y.loc[t,(k,j)] - delivery + self.R.loc[t,(k,j)]
+            # Add backlog from previous period to demand
+            if self.backlog and self.B[edge] > 0:
+                self.D[edge] += self.B[edge]
+                self.B[edge] = 0
 
-            #update on-hand inventory
-            if 'v' in self.graph.nodes[j]: #extract production yield
-                v = self.graph.nodes[j]['v']
-            else:
-                v = 1
-            outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
-            self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
+    def _fulfill_demand(self, period_revenue, period_backlog_cost):
+        """Fulfill customer demand at retail nodes"""
+        for edge in self.demand_edges:
+            retailer, market = edge
+            demand = self.D[edge]
             
-        # demand is realized
-        for j in self.retail:
-            for k in self.market:
-                #read user specified demand. if all zeros, use demand_dist instead.
-                Demand = self.graph.edges[(j,k)]['user_D']
-                if np.sum(Demand) > 0:
-                    self.D.loc[t,(j,k)] = Demand[t]
+            # Get available inventory at retailer
+            available = self.I[retailer]
+            
+            # Determine selling price (use purchase price to next node as proxy)
+            if retailer in self.p and market in self.p[retailer]:
+                selling_price = self.p[retailer][market]
+            else:
+                selling_price = 20  # default
+            
+            if available >= demand:
+                # Full demand fulfilled
+                self.S[retailer] = demand
+                self.I[retailer] -= demand
+                period_revenue += demand * selling_price
+                self.LS[edge] = 0
+            else:
+                # Partial fulfillment
+                self.S[retailer] = available
+                self.I[retailer] = 0
+                period_revenue += available * selling_price
+                
+                unfulfilled = demand - available
+                
+                if self.backlog:
+                    # Backlog unfulfilled demand
+                    self.B[edge] = unfulfilled
+                    if retailer in self.b and market in self.b[retailer]:
+                        period_backlog_cost += unfulfilled * self.b[retailer][market]
+                    else:
+                        period_backlog_cost += unfulfilled * 50  # default backlog cost
+                    self.LS[edge] = 0
                 else:
-                    Demand = self.graph.edges[(j,k)]['demand_dist']
-                    self.D.loc[t,(j,k)] = Demand.rvs(
-                        **self.graph.edges[(j,k)]['dist_param'])
-                if self.backlog and t >= 1:
-                    D = self.D.loc[t,(j,k)] + self.U.loc[t-1,(j,k)]
+                    # Lost sales
+                    self.LS[edge] = unfulfilled
+                    if retailer in self.b and market in self.b[retailer]:
+                        period_backlog_cost += unfulfilled * self.b[retailer][market]
+                    else:
+                        period_backlog_cost += unfulfilled * 50  # default lost sales cost
+
+    def _process_production(self, period_operating_cost):
+        """Process production at production nodes"""
+        for node in self.production_nodes:
+            if node >= len(self.C):
+                continue
+            capacity = self.C[node]
+            yield_ratio = self.v[node] if node < len(self.v) else 1
+            operating_cost = self.o[node] if node < len(self.o) else 0
+            
+            # Available inventory for production
+            available = self.I[node]
+            
+            # Production quantity is limited by capacity and available inventory
+            production = min(capacity, available * yield_ratio) if yield_ratio > 0 else 0
+            production = int(production)
+            
+            # Consume inventory
+            if yield_ratio > 0:
+                self.I[node] -= production / yield_ratio
+            else:
+                self.I[node] = 0
+            
+            # Add produced items to inventory
+            self.I[node] += production
+            
+            # Operating cost (feed-based)
+            if yield_ratio > 0:
+                period_operating_cost += (production / yield_ratio) * operating_cost
+            
+            # Create shipments to downstream nodes
+            if node in self.L:
+                for purchaser in self.L[node]:
+                    lead_time = self.L[node][purchaser]
+                    # Add to pipeline
+                    if len(self.T[node][purchaser]) > 0:
+                        # Replace the last element (which represents shipments arriving after lead_time)
+                        current = list(self.T[node][purchaser])
+                        current[-1] += production
+                        self.T[node][purchaser] = deque(current, maxlen=lead_time + 1)
+
+    def _calculate_holding_cost(self):
+        """Calculate holding cost for on-hand inventory"""
+        holding = 0
+        for node in self.nodes:
+            if node < len(self.h):
+                holding += self.I[node] * self.h[node]
+        return holding
+
+    def _calculate_pipeline_cost(self):
+        """Calculate pipeline holding cost"""
+        pipeline_cost = 0
+        for supplier in self.T:
+            for purchaser in self.T[supplier]:
+                edge = (supplier, purchaser)
+                pipeline_qty = sum(self.T[supplier][purchaser])
+                if supplier in self.g and purchaser in self.g[supplier]:
+                    pipeline_cost += pipeline_qty * self.g[supplier][purchaser]
                 else:
-                    D = self.D.loc[t,(j,k)]
-                #satisfy demand up to available level
-                X_retail = self.X.loc[t+1,j] #get inventory at retail before demand was realized
-                self.S.loc[t,(j,k)] = min(D, X_retail) #perform sale
-                self.X.loc[t+1,j] -= self.S.loc[t,(j,k)] #update inventory
-                self.U.loc[t,(j,k)] = D - self.S.loc[t,(j,k)] #update unfulfilled orders
+                    pipeline_cost += pipeline_qty * 0.5  # default
+        return pipeline_cost
 
-        # calculate profit
-        for j in self.main_nodes:
-            a = self.alpha
-            SR = np.sum([self.graph.edges[(j,k)]['p'] * self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #sales revenue
-            PC = np.sum([self.graph.edges[(k,j)]['p'] * self.R.loc[t,(k,j)] for k in self.graph.predecessors(j)]) #purchasing costs
-            if j not in self.rawmat:
-                HC = self.graph.nodes[j]['h'] * self.X.loc[t+1,j] + np.sum([self.graph.edges[(k,j)]['g'] * self.Y.loc[t+1,(k,j)] for k in self.graph.predecessors(j)]) #holding costs
-            else:
-                HC = 0
-            if j in self.factory:
-                OC = self.graph.nodes[j]['o'] / self.graph.nodes[j]['v'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
-            else:
-                OC = 0
-            if j in self.retail:
-                UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
-            else:
-                UP = 0
-            self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
-        
-        # update period
-        self.period += 1
-
-        # set reward (profit from current timestep)
-        reward = self.P.loc[t,:].sum()
-        
-        # determine if simulation should terminate
-        if self.period >= self.num_periods:
-            done = True
-        else:
-            done = False
-            # update stae
-            self._update_state()
-
-        return self.state, reward, done, {}
-    
     def sample_action(self):
-        '''
+        """
         Generate an action by sampling from the action_space
-        '''
+        """
         return self.action_space.sample()
 
     def step(self, action):
+        """TODO: Implement this function"""
         return self._STEP(action)
 
     def reset(self):
+        """TODO: Implement this function"""
         return self._RESET()
 
     def plot_network(self):
-        colors = plt.rcParams['axes.prop_cycle'].by_key()['color']
-        adjacency_matrix = np.vstack(self.graph.edges())
-        # Set level colors
-        level_col = {'retailer': 0,
-                    'distributor': 1,
-                    'manufacturer': 2,
-                    'raw_materials': 3}
-
-        max_density = np.max([len(v) for v in self.levels.values()])
-        node_coords = {}
-        node_num = 1
-        plt.figure(figsize=(12,8))
-        for i, (level, nodes) in enumerate(self.levels.items()):
-            n = len(nodes)
-            node_y = max_density / 2 if n == 1 else np.linspace(0, max_density, n)
-            node_y = np.atleast_1d(node_y)
-            plt.scatter(np.repeat(i, n), node_y, label=level, s=50)
-            for y in node_y:
-                plt.annotate(r'$N_{}$'.format(node_num), xy=(i, y+0.05))
-                node_coords[node_num] = (i, y)
-                node_num += 1
-
-        # Draw edges
-        for node_num, v in node_coords.items():
-            x, y = v
-            sinks = adjacency_matrix[np.where(adjacency_matrix[:, 0]==node_num)][:, 1]
-            for s in sinks:
-                try:
-                    sink_coord = node_coords[s]
-                except KeyError:
-                    continue
-                for k, n in self.levels.items():
-                    if node_num in n:
-                        color = colors[level_col[k]]
-                x_ = np.hstack([x, sink_coord[0]])
-                y_ = np.hstack([y, sink_coord[1]])
-                plt.plot(x_, y_, color=color)
-
-        plt.ylabel('Node')
-        plt.yticks([0], [''])
-        plt.xlabel('Level')
-        plt.xticks(np.arange(len(self.levels)), [k for k in self.levels.keys()])
+        """TODO: Implement this function"""
+        fig, ax = plt.subplots(1, 1, figsize=(12, 8))
+        
+        # Create directed graph
+        G = nx.DiGraph()
+        
+        # Add nodes with positions
+        pos = {}
+        node_labels = {}
+        node_colors = []
+        
+        for i, node_type in enumerate(self.node_types):
+            if node_type == 0:
+                pos[i] = (0, 2)
+                node_labels[i] = f'Raw Material {i}'
+                node_colors.append('gray')
+            elif node_type == 1:
+                pos[i] = (2, 2)
+                node_labels[i] = f'Production {i}'
+                node_colors.append('lightblue')
+            elif node_type == 2:
+                pos[i] = (4, 2)
+                node_labels[i] = f'Production {i}'
+                node_colors.append('lightblue')
+            elif node_type == 3:
+                pos[i] = (6, 2)
+                node_labels[i] = f'Retail {i}'
+                node_colors.append('lightgreen')
+            elif node_type == 4:
+                pos[i] = (8, 2)
+                node_labels[i] = f'Market {i}'
+                node_colors.append('orange')
+        
+        # Add edges
+        for supplier in self.L:
+            for purchaser in self.L[supplier]:
+                G.add_edge(supplier, purchaser)
+        
+        # Draw network
+        nx.draw(G, pos, ax=ax, with_labels=True, node_color=node_colors,
+                node_size=2000, font_size=10, font_weight='bold',
+                arrows=True, arrowsize=20, edge_color='black', width=2)
+        
+        # Add edge labels (lead times and costs)
+        edge_labels = {}
+        for supplier in self.L:
+            for purchaser in self.L[supplier]:
+                lead_time = self.L[supplier][purchaser]
+                price = self.p.get(supplier, {}).get(purchaser, 0)
+                edge_labels[(supplier, purchaser)] = f'L:{lead_time}\np:${price}'
+        
+        nx.draw_networkx_edge_labels(G, pos, edge_labels, ax=ax, font_size=8)
+        
+        ax.set_title('Supply Chain Network', fontsize=14, fontweight='bold')
+        plt.tight_layout()
         plt.show()
         
 class NetInvMgmtBacklogEnv(NetInvMgmtMasterEnv):
