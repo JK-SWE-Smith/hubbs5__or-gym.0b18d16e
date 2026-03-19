@@ -5,7 +5,7 @@ from gym.utils import seeding
 from or_gym.utils import assign_env_config
 from copy import copy
 
-class PortfolioOptEnv(gym.Env): 
+class PortfolioOptEnv(): 
     '''
     Portfolio Optimization Problem 
 
