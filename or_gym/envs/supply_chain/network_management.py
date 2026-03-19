@@ -90,12 +90,8 @@ class NetInvMgmtMasterEnv(gym.Env):
             each time period in the simulation. If all zeros, ignored; otherwise, demands will be taken from this list.
         sample_path = dictionary specifying if is user_D (for each (retail, market) pair) is sampled from demand_dist.
         '''
-        # set default (arbitrary) values when creating environment (if no args or kwargs are given)
-        self._max_rewards = 2000
         self.num_periods = 30
-        self.backlog = True
         self.alpha = 1.00
-        self.seed_int = 0
         self.user_D = {(1,0): np.zeros(self.num_periods)}
         self.sample_path = {(1,0): False}
         self._max_rewards = 2000
@@ -168,7 +164,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                                    (8,6,{'L': 0,
                                          'p': 0.200,
                                          'g': 0.000})])
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
 
@@ -178,11 +174,11 @@ class NetInvMgmtMasterEnv(gym.Env):
             if np.sum(d) != 0:
                 self.graph.edges[link]['user_D'] = d
                 if link in self.sample_path.keys():
-                    self.graph.edges[link]['sample_path'] = self.sample_path[link]
+                    pass
             else:
                 # Placeholder to avoid key errors
                 self.graph.edges[link]['user_D'] = 0
-        
+    
         self.num_nodes = self.graph.number_of_nodes()
         self.adjacency_matrix = np.vstack(self.graph.edges())
         # Set node levels
@@ -190,8 +186,6 @@ class NetInvMgmtMasterEnv(gym.Env):
         self.levels['retailer'] = np.array([1])
         self.levels['distributor'] = np.unique(np.hstack(
             [list(self.graph.predecessors(i)) for i in self.levels['retailer']]))
-        self.levels['manufacturer'] = np.unique(np.hstack(
-            [list(self.graph.predecessors(i)) for i in self.levels['distributor']]))
         self.levels['raw_materials'] = np.unique(np.hstack(
             [list(self.graph.predecessors(i)) for i in self.levels['manufacturer']]))
 
@@ -199,8 +193,6 @@ class NetInvMgmtMasterEnv(gym.Env):
                     'distributor': 1,
                     'manufacturer': 2,
                     'raw_materials': 3}
-
-        self.market = [j for j in self.graph.nodes() if len(list(self.graph.successors(j))) == 0]
         self.distrib = [j for j in self.graph.nodes() if 'C' not in self.graph.nodes[j] and 'I0' in self.graph.nodes[j]]
         self.retail = [j for j in self.graph.nodes() if len(set.intersection(set(self.graph.successors(j)), set(self.market))) > 0]
         self.factory = [j for j in self.graph.nodes() if 'C' in self.graph.nodes[j]]
@@ -238,18 +230,13 @@ class NetInvMgmtMasterEnv(gym.Env):
             if 'sample_path' in self.graph.edges[e]:
                 assert isinstance(self.graph.edges[e]['sample_path'], bool), "When specifying if a user specified demand joining (retailer, market): {} is sampled from a distribution, sample_path must be a Boolean.".format(e)
             if 'demand_dist' in self.graph.edges[e]:
-                dist = self.graph.edges[e]['demand_dist'] #extract distribution
                 assert dist.cdf(0,**self.graph.edges[e]['dist_param']), "Wrong parameters passed to the demand distribution joining (retailer, market): {}.".format(e)
         assert self.backlog == False or self.backlog == True, "The backlog parameter must be a boolean."
         assert self.graph.number_of_nodes() >= 2, "The minimum number of nodes is 2. Please try again"
         assert self.alpha>0 and self.alpha<=1, "alpha must be in the range (0, 1]."
-        
+    
         # set random generation seed (unless using user demands)
         self.seed(self.seed_int)
-        
-        # action space (reorder quantities for each node for each supplier; list)
-        # An action is defined for every node
-        num_reorder_links = len(self.reorder_links) 
         self.lt_max = np.max([self.graph.edges[e]['L'] for e in self.graph.edges() if 'L' in self.graph.edges[e]])
         self.init_inv_max = np.max([self.graph.nodes[j]['I0'] for j in self.graph.nodes() if 'I0' in self.graph.nodes[j]])
         self.capacity_max = np.max([self.graph.nodes[j]['C'] for j in self.graph.nodes() if 'C' in self.graph.nodes[j]])
