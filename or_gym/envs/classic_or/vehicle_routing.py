@@ -194,7 +194,6 @@ class VehicleRoutingEnv(gym.Env):
             # Invalid action, do nothing
             pass
         else:
-            order_loc = self.order_dict[order_idx]['DeliveryLoc']
             self._go_to_destination(order_loc)
             self.reward -= self.penalty_per_move
             # Can deliver multiple orders simultaneously
@@ -203,7 +202,7 @@ class VehicleRoutingEnv(gym.Env):
                     if v['Time'] <= self.order_promise:
                         self.reward = v['Value'] / 3
                     self.vehicle_load -= 1
-                    v['Status'] = 4  # Delivered
+                    v['Status'] = 4
 
     def return_to_restaurant(self, action):
         restaurant = action - 3 * self.max_orders - 1
