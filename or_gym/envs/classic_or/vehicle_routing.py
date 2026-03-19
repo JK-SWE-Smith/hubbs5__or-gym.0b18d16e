@@ -178,7 +178,6 @@ class VehicleRoutingEnv(gym.Env):
             pass
         else:
             restaurant = self.order_dict[order_idx]['RestaurantID']
-            restaurant_loc = self.restaurant_loc[restaurant]
             self._go_to_destination(restaurant_loc)
             self.reward -= self.penalty_per_move
             # Movement and pickup can occur during same time step
