@@ -212,9 +212,27 @@ class VehicleRoutingEnv(gym.Env):
         self.reward -= self.penalty_per_move
 
     def _update_orders(self):
-        self._update_order_times()
-        self._remove_orders()
-        self._generate_orders()
+        """Update order times and generate new orders"""
+        # Update time for all active orders
+        for k, v in self.order_dict.items():
+            if v['Status'] >= 1:
+                v['Time'] += 1
+    
+        # Generate new orders based on probability
+        open_slots = self._order_nums[~np.isin(self._order_nums,
+                                               np.array([k for k in self.order_dict.keys()]))]
+        try:
+            order_num = open_slots.min()
+        except ValueError:
+            pass
+        for n in open_slots:
+            # Probabalistically create a new order
+            if np.random.random() < self.order_prob:
+                zone = np.random.choice(
+                    self.num_zones, p=self.order_probs_per_zone)
+                order = self._get_order_from_zone(zone, order_num)
+                self.order_dict[order_num] = order
+                order_num += 1
 
     def _remove_orders(self):
         # Remove orders if they're over due
