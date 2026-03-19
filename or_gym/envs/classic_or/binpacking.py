@@ -85,28 +85,28 @@ class BinPackingEnv(gym.Env):
             self.waste = self.bin_capacity - self.item_size
             reward = -1 * self.waste
         elif self.bin_levels[action] == 0:
-            # Can't insert item into non-existent bin
-            reward = BIG_NEG_REWARD - self.waste
-            done = True
-        else:
             if action + self.item_size == self.bin_capacity:
                 self.num_full_bins += 1
             else:
                 self.bin_levels[action + self.item_size] += 1
             self.waste = -self.item_size
             reward = -1 * self.waste
-            
+        
             self.bin_levels[action] -= 1
-        
+        else:
+            # Can't insert item into non-existent bin
+            reward = BIG_NEG_REWARD - self.waste
+            done = True
+    
         self.total_reward += reward
-        
+    
         self.step_count += 1 
-        
+    
         if self.step_count >= self.step_limit:
             done = True
-        
+    
         self.state = self._update_state()
-        
+    
         return self.state, reward, done, {}
 
     def _update_state(self):
@@ -176,9 +176,6 @@ class BinPackingEnv(gym.Env):
             'Dimension mismatch between item probabilities' + \
                 ' ({}) and sizes ({})'.format(
                 len(self.item_probs), len(self.item_sizes))
-
-    def reset(self):
-        return self._RESET()
 
     def step(self, action):
         return self._STEP(action)
