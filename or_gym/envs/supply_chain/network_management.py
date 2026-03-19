@@ -350,8 +350,6 @@ class NetInvMgmtMasterEnv(gym.Env):
                 for k, v in self.lead_times.items()]
         pipeline = []
         for p, v in zip(_pipeline, self.lead_times.values()):
-            if v == 0:
-                continue
             if len(p) <= v:
                 pipe = np.zeros(v)
                 pipe[-len(p):] += p
