@@ -160,7 +160,7 @@ class KnapsackEnv(gym.Env):
         # RlLib requirement: Make sure you either return a uint8/w x h x 3 (RGB) image or handle rendering in a window and then return `True`.
         return True
 
-class BinaryKnapsackEnv(KnapsackEnv):
+class BinaryKnapsackEnv():
     '''
     Binary Knapsack Problem
 
