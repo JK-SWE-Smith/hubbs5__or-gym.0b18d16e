@@ -177,9 +177,6 @@ class BinPackingEnv(gym.Env):
                 ' ({}) and sizes ({})'.format(
                 len(self.item_probs), len(self.item_sizes))
 
-    def reset(self):
-        return self._RESET()
-
     def step(self, action):
         return self._STEP(action)
 
