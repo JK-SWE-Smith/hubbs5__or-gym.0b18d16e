@@ -62,7 +62,7 @@ class NewsvendorEnv(gym.Env):
             low=np.zeros(self.obs_dim, dtype=np.float32),
             high=np.array(
                 [self.p_max, self.p_max, self.h_max, self.k_max, self.mu_max] +
-                [self.max_order_quantity] * self.lead_time),
+                [self.max_order_quantity] * (self.lead_time + 1)),
             dtype=np.float32)
         self.action_space = spaces.Box(
             low=np.zeros(1), high=np.array([self.max_order_quantity]), 
