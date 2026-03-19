@@ -168,21 +168,10 @@ class NetInvMgmtMasterEnv(gym.Env):
                                    (8,6,{'L': 0,
                                          'p': 0.200,
                                          'g': 0.000})])
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-
-        # Save user_D and sample_path to graph metadata
-        for link in self.user_D.keys():
-            d = self.user_D[link]
-            if np.sum(d) != 0:
-                self.graph.edges[link]['user_D'] = d
-                if link in self.sample_path.keys():
-                    self.graph.edges[link]['sample_path'] = self.sample_path[link]
-            else:
-                # Placeholder to avoid key errors
-                self.graph.edges[link]['user_D'] = 0
-        
+    
         self.num_nodes = self.graph.number_of_nodes()
         self.adjacency_matrix = np.vstack(self.graph.edges())
         # Set node levels
@@ -226,27 +215,13 @@ class NetInvMgmtMasterEnv(gym.Env):
                 assert self.graph.nodes[j]['o'] >= 0, "The operating costs cannot be negative for node {}.".format(j)
             if 'v' in self.graph.nodes[j]:
                 assert self.graph.nodes[j]['v'] > 0 and self.graph.nodes[j]['v'] <= 1, "The production yield must be in the range (0, 1] for node {}.".format(j)
-        for e in self.graph.edges():
-            if 'L' in self.graph.edges[e]:
-                assert self.graph.edges[e]['L'] >= 0, "The lead time joining nodes {} cannot be negative.".format(e)
-            if 'p' in self.graph.edges[e]:
-                assert self.graph.edges[e]['p'] >= 0, "The sales price joining nodes {} cannot be negative.".format(e)
-            if 'b' in self.graph.edges[e]:
-                assert self.graph.edges[e]['b'] >= 0, "The unfulfilled demand costs joining nodes {} cannot be negative.".format(e)
-            if 'g' in self.graph.edges[e]:
-                assert self.graph.edges[e]['g'] >= 0, "The pipeline inventory holding costs joining nodes {} cannot be negative.".format(e)
-            if 'sample_path' in self.graph.edges[e]:
-                assert isinstance(self.graph.edges[e]['sample_path'], bool), "When specifying if a user specified demand joining (retailer, market): {} is sampled from a distribution, sample_path must be a Boolean.".format(e)
-            if 'demand_dist' in self.graph.edges[e]:
-                dist = self.graph.edges[e]['demand_dist'] #extract distribution
-                assert dist.cdf(0,**self.graph.edges[e]['dist_param']), "Wrong parameters passed to the demand distribution joining (retailer, market): {}.".format(e)
         assert self.backlog == False or self.backlog == True, "The backlog parameter must be a boolean."
         assert self.graph.number_of_nodes() >= 2, "The minimum number of nodes is 2. Please try again"
         assert self.alpha>0 and self.alpha<=1, "alpha must be in the range (0, 1]."
-        
+    
         # set random generation seed (unless using user demands)
         self.seed(self.seed_int)
-        
+    
         # action space (reorder quantities for each node for each supplier; list)
         # An action is defined for every node
         num_reorder_links = len(self.reorder_links) 
