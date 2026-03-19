@@ -116,19 +116,6 @@ class VMPackingEnv(gym.Env):
     def sample_action(self):
         return self.action_space.sample()
 
-    def generate_demand(self):
-        n = self.step_limit
-        # From Azure data
-        mem_probs = np.array([0.12 , 0.165, 0.328, 0.287, 0.064, 0.036])
-        mem_bins = np.array([0.02857143, 0.05714286, 0.11428571, 0.45714286, 0.91428571,
-           1.]) # Normalized bin sizes
-        mu_cpu = 16.08
-        sigma_cpu = 1.26
-        cpu_demand = np.random.normal(loc=mu_cpu, scale=sigma_cpu, size=n)
-        cpu_demand = np.where(cpu_demand<=0, mu_cpu, cpu_demand) # Ensure demand isn't negative
-        mem_demand = np.random.choice(mem_bins, p=mem_probs, size=n)
-        return np.vstack([np.arange(n)/n, cpu_demand/100, mem_demand]).T
-
     def step(self, action):
         return self._STEP(action)
 
