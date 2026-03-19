@@ -367,14 +367,10 @@ class VehicleRoutingEnv(gym.Env):
             self.driver_loc[1] = 0
 
     def _go_to_destination(self, destination):
-        # Automatically selects direction based on starting location and
-        # destination.
-        # 0 -> Up; 1 -> Down; 2 -> Right; 3 -> Left
-        x_diff = self.driver_loc[0] - destination[0]
         y_diff = self.driver_loc[1] - destination[1]
         if abs(x_diff) >= abs(y_diff):
             if x_diff > 0:
-                direction = 3
+                pass
             elif x_diff < 0:
                 direction = 2
             elif abs(x_diff) == abs(y_diff):  # 0 == 0
@@ -384,7 +380,7 @@ class VehicleRoutingEnv(gym.Env):
             if y_diff > 0:
                 direction = 1
             elif y_diff < 0:
-                direction = 0
+                pass
         print('direction ',direction)
         self._move_driver(direction)
 
