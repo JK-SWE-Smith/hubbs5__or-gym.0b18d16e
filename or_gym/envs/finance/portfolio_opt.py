@@ -97,9 +97,6 @@ class PortfolioOptEnv(gym.Env):
         return self.state
     
     def _generate_asset_prices(self):
-        asset_prices = np.array([self.np_random.normal(mu, sig) for mu, sig in 
-            zip(self.asset_price_means.flatten(), self.asset_price_var.flatten())]
-            ).reshape(self.asset_price_means.shape)
         # Zero out negative asset prices and all following prices - implies
         # equity is bankrupt and worthless.
         zero_vals = np.vstack(np.where(asset_prices<0))
