@@ -342,10 +342,6 @@ class BoundedKnapsackEnv(KnapsackEnv):
             if self.item_weights[item] + self.current_weight <= self.max_weight:
                 self.current_weight += self.item_weights[item]
                 reward = self.item_values[item]
-                if self.current_weight == self.max_weight:
-                    done = True
-                else:
-                    done = False
                 self._update_state(item)
             else:
                 # End if over weight
@@ -355,7 +351,7 @@ class BoundedKnapsackEnv(KnapsackEnv):
             # End if item is unavailable
             reward = 0
             done = True
-            
+        
         return self.state, reward, done, {}
 
     def _update_state(self, item=None):
