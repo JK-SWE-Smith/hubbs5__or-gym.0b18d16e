@@ -346,7 +346,7 @@ class NetInvMgmtMasterEnv(gym.Env):
             _pipeline = [[self.Y[k].iloc[0]]
                 for k, v in self.lead_times.items()]
         else:
-            _pipeline = [self.Y[k].iloc[max(self.period-v,0):self.period].values
+            _pipeline = [self.Y[k].iloc[max(self.period + v,0):self.period].values
                 for k, v in self.lead_times.items()]
         pipeline = []
         for p, v in zip(_pipeline, self.lead_times.values()):
