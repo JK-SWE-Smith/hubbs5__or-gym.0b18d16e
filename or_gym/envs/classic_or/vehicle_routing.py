@@ -342,7 +342,7 @@ class VehicleRoutingEnv(gym.Env):
             self.loc_permutations, self.n_restaurants)
 
     def _place_driver(self):
-        self.driver_loc = list(random.sample(self.loc_permutations, 1)[0])
+        self.driver_loc = list(random.sample(self.loc_permutations, 1))
 
     def _move_driver(self, direction):
         if direction is None:
