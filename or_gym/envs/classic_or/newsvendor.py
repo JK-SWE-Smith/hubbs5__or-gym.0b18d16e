@@ -76,10 +76,6 @@ class NewsvendorEnv(gym.Env):
             min(action, self.max_inventory - self.state[5:].sum())) # Cap inventory
         demand = np.random.poisson(self.mu)
         inventory = self.state[5:]
-        if self.lead_time == 0: # No lead time -> instant fulfillment
-            inv_on_hand = order_qty
-        else:
-            inv_on_hand = inventory[0]
         sales = min(inv_on_hand, demand) * self.price
         excess_inventory = max(0, inv_on_hand - demand)
         short_inventory = max(0, demand - inv_on_hand)
