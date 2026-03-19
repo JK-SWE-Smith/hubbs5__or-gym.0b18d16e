@@ -298,41 +298,38 @@ class NetInvMgmtMasterEnv(gym.Env):
         '''
         T = self.num_periods
         J = len(self.main_nodes)
-        RM = len(self.retail_links)  # number of retailer-market pairs
-        PS = len(self.reorder_links) # number of purchaser-supplier pairs in the network
-        SL = len(self.network_links) # number of edges in the network (excluding links form raw material nodes)
-        
-        # simulation result lists
+        RM = len(self.retail_links)
+        PS = len(self.reorder_links)
+        SL = len(self.network_links)
+    
         self.X=pd.DataFrame(data = np.zeros([T + 1, J]), 
-                            columns = self.main_nodes) # inventory at the beginning of each period
+                            columns = self.main_nodes)
         self.Y=pd.DataFrame(data = np.zeros([T + 1, PS]), 
                             columns = pd.MultiIndex.from_tuples(self.reorder_links,
-                            names = ['Source','Receiver'])) # pipeline inventory at the beginning of each period
+                            names = ['Source','Receiver']))
         self.R=pd.DataFrame(data = np.zeros([T, PS]), 
                             columns = pd.MultiIndex.from_tuples(self.reorder_links,
-                            names = ['Supplier','Requester'])) # replenishment orders
+                            names = ['Supplier','Requester']))
         self.S=pd.DataFrame(data = np.zeros([T, SL]), 
                             columns = pd.MultiIndex.from_tuples(self.network_links, 
-                            names = ['Seller','Purchaser'])) # units sold
+                            names = ['Seller','Purchaser']))
         self.D=pd.DataFrame(data = np.zeros([T, RM]), 
                             columns = pd.MultiIndex.from_tuples(self.retail_links, 
-                            names = ['Retailer','Market'])) # demand at retailers
+                            names = ['Retailer','Market']))
         self.U=pd.DataFrame(data = np.zeros([T, RM]), 
                             columns = pd.MultiIndex.from_tuples(self.retail_links, 
-                            names = ['Retailer','Market'])) # unfulfilled demand for each market - retailer pair
+                            names = ['Retailer','Market']))
         self.P=pd.DataFrame(data = np.zeros([T, J]), 
-                            columns = self.main_nodes) # profit at each node
-        
-        # initializetion
-        self.period = 0 # initialize time
+                            columns = self.main_nodes)
+    
+        self.period = 0
         for j in self.main_nodes:
-            self.X.loc[0,j]=self.graph.nodes[j]['I0'] # initial inventory
-        self.Y.loc[0,:]=np.zeros(PS) # initial pipeline inventory
+            self.Y.loc[0,j]=self.graph.nodes[j]['I0']
+        self.X.loc[0,:]=np.zeros(PS)
         self.action_log = np.zeros([T, PS])
 
-        # set state
         self._update_state()
-        
+    
         return self.state
 
     def _update_state(self):
