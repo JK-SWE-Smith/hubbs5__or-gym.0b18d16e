@@ -371,7 +371,7 @@ class NetInvMgmtMasterEnv(gym.Env):
         t = self.period
         if type(action) != dict: # convert to dict if a list was given
             action = {key: action[i] for i, key in enumerate(self.reorder_links)}
-        
+    
         # Place Orders
         for key in action.keys():
             request = round(max(action[key],0)) # force to integer value
@@ -390,7 +390,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
                 self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
                 self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-            
+        
         #Receive deliveries and update inventories
         for j in self.main_nodes:
             #update pipeline inventories
@@ -411,7 +411,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 v = 1
             outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
             self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
-            
+        
         # demand is realized
         for j in self.retail:
             for k in self.market:
@@ -447,17 +447,17 @@ class NetInvMgmtMasterEnv(gym.Env):
             else:
                 OC = 0
             if j in self.retail:
-                UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
-            else:
                 UP = 0
+            else:
+                UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
             self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
-        
+    
         # update period
         self.period += 1
 
         # set reward (profit from current timestep)
         reward = self.P.loc[t,:].sum()
-        
+    
         # determine if simulation should terminate
         if self.period >= self.num_periods:
             done = True
