@@ -304,10 +304,6 @@ class VehicleRoutingEnv(gym.Env):
     def _generate_orders(self):
         open_slots = self._order_nums[~np.isin(self._order_nums,
                                                np.array([k for k in self.order_dict.keys()]))]
-        try:
-            order_num = open_slots.min()
-        except ValueError:
-            pass
         for n in open_slots:
             # Probabalistically create a new order
             if np.random.random() < self.order_prob:
