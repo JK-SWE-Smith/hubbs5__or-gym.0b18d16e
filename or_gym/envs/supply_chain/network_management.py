@@ -336,28 +336,17 @@ class NetInvMgmtMasterEnv(gym.Env):
         return self.state
 
     def _update_state(self):
-        # State is a concatenation of demand, inventory, and pipeline at each time step
-        demand = np.hstack([self.D[d].iloc[self.period] for d in self.retail_links])
-        inventory = np.hstack([self.X[n].iloc[self.period] for n in self.main_nodes])
-
-        # Pipeline values won't be of proper dimension if current
-        # current period < lead time. We need to add 0's as padding.
-        if self.period == 0:
-            _pipeline = [[self.Y[k].iloc[0]]
-                for k, v in self.lead_times.items()]
-        else:
-            _pipeline = [self.Y[k].iloc[max(self.period-v,0):self.period].values
-                for k, v in self.lead_times.items()]
-        pipeline = []
-        for p, v in zip(_pipeline, self.lead_times.values()):
-            if v == 0:
-                continue
-            if len(p) <= v:
-                pipe = np.zeros(v)
-                pipe[-len(p):] += p
-            pipeline.append(pipe)
-        pipeline = np.hstack(pipeline)
-        self.state = np.hstack([demand, inventory, pipeline])
+        """TODO: Implement this function"""
+        t = self.period
+        # On-hand inventory at main nodes
+        inv = self.X.loc[t, :].values
+        # Pipeline inventory
+        pipeline = self.Y.loc[t, :].values
+        # Unfulfilled demand
+        backlog = self.U.loc[t, :].values
+    
+        # Combine into state vector
+        self.state = np.concatenate([inv, pipeline, backlog]).astype(np.float64)
     
     def _STEP(self, action):
         '''
