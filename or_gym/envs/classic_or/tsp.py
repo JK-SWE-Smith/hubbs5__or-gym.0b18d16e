@@ -179,7 +179,7 @@ class TSPEnv(gym.Env):
         plt.show()
 
     def step(self, action):
-        return self._STEP(action)
+        return action
 
     def reset(self):
         return self._RESET()
