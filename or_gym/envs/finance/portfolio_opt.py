@@ -109,48 +109,6 @@ class PortfolioOptEnv(gym.Env):
             asset_prices[c,first_zero:] = 0
         return asset_prices
     
-    def _STEP(self, action):
-        
-        assert self.action_space.contains(action)
-    
-        asset_prices = self.asset_prices[:, self.step_count].copy()
-        
-        for idx, a in enumerate(action):
-            if a == 0:
-                continue
-            # Sell a shares of asset
-            elif a < 0:
-                a = np.abs(a)
-                if a > self.holdings[idx]:
-                    a = self.holdings[idx]
-                self.holdings[idx] -= a
-                self.cash += asset_prices[idx] * a * (1 - self.sell_cost[idx])
-            # Buy a shares of asset
-            elif a > 0:
-                purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                if self.cash < purchase_cost:
-                    a = np.floor(self.cash / (
-                        asset_prices[idx] * (1 + self.buy_cost[idx])))
-                    purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                self.holdings[idx] += a
-                self.cash -= purchase_cost
-                
-        # Return total portfolio value at the end of the horizon as reward
-        if self.step_count + 1 == self.step_limit: 
-            reward = np.dot(asset_prices, self.holdings) + self.cash
-        else: 
-            reward = 0 
-        self.step_count += 1
-
-        # Finish if 10 periods have passed - end of investment horizon 
-        if self.step_count >= self.step_limit:
-            done = True
-        else:
-            self._update_state()
-            done = False
-            
-        return self.state, reward, done, {}
-    
     def _update_state(self):
         self.state = np.hstack([
             self.cash,
