@@ -277,7 +277,7 @@ class BinaryKnapsackEnv(KnapsackEnv):
         return self.state
 
 class BoundedKnapsackEnv(KnapsackEnv):
-    '''
+    """
     Bounded Knapsack Problem
 
     The Knapsack Problem (KP) is a combinatorial optimization problem which
@@ -313,35 +313,38 @@ class BoundedKnapsackEnv(KnapsackEnv):
 
     Episode Termination:
         Full knapsack or selection that puts the knapsack over the limit.
-    '''
-    def __init__(self, *args, **kwargs):
-        self.N = 200
-        self.item_limits_init = np.random.randint(1, 10, size=self.N, dtype=np.int32)
-        self.item_limits = self.item_limits_init.copy()
-        super().__init__()
-        self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
-        self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
+    """
 
+    def __init__(self, *args, **kwargs):
+        """TODO: Implement this function"""
+        super().__init__()
+        # Initialize item limits - each item can be selected a limited number of times
+        self.item_limits = np.random.randint(1, 10, size=self.N, dtype=np.int32)
+        self.item_limits_init = self.item_limits.copy()
         assign_env_config(self, kwargs)
 
         obs_space = spaces.Box(
             0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
-                "action_mask": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
-                "avail_actions": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
+                "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
+                "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
                 "state": obs_space
             })
         else:
             self.observation_space = obs_space
-        
+
+        self.reset()
+
     def _STEP(self, item):
+        """TODO: Implement this function"""
         # Check item limit
         if self.item_limits[item] > 0:
             # Check that item will fit
             if self.item_weights[item] + self.current_weight <= self.max_weight:
                 self.current_weight += self.item_weights[item]
                 reward = self.item_values[item]
+                self._collected_items.append(item)
                 if self.current_weight == self.max_weight:
                     done = True
                 else:
@@ -359,8 +362,10 @@ class BoundedKnapsackEnv(KnapsackEnv):
         return self.state, reward, done, {}
 
     def _update_state(self, item=None):
+        """TODO: Implement this function"""
         if item is not None:
             self.item_limits[item] -= 1
+            
         state_items = np.vstack([
             self.item_weights,
             self.item_values,
@@ -370,9 +375,10 @@ class BoundedKnapsackEnv(KnapsackEnv):
             state_items, 
             np.array([[self.max_weight],
                       [self.current_weight], 
-                      [0] # Serves as place holder
-                ], dtype=np.int32)
-        ])
+                      [0]  # Placeholder
+                ])
+        ], dtype=np.int32)
+        
         if self.mask:
             mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
             mask = np.where(self.item_limits > 0, mask, 0)
@@ -383,20 +389,27 @@ class BoundedKnapsackEnv(KnapsackEnv):
             }
         else:
             self.state = state.copy()
-        
+
     def sample_action(self):
-        return np.random.choice(
-            self.item_numbers[np.where(self.item_limits!=0)])
-    
+        """TODO: Implement this function"""
+        # Only sample from items that are still available
+        available_items = np.where(self.item_limits > 0)[0]
+        if len(available_items) == 0:
+            return 0  # Return default action if no items available
+        return np.random.choice(available_items)
+
     def _RESET(self):
+        """TODO: Implement this function"""
         if self.randomize_params_on_reset:
-            self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
-            self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
+            self.item_weights = np.random.randint(1, 100, size=self.N)
+            self.item_values = np.random.randint(0, 100, size=self.N)
             self.item_limits = np.random.randint(1, 10, size=self.N, dtype=np.int32)
+            self.item_limits_init = self.item_limits.copy()
         else:
             self.item_limits = self.item_limits_init.copy()
-
+        
         self.current_weight = 0
+        self._collected_items.clear()
         self._update_state()
         return self.state
 
