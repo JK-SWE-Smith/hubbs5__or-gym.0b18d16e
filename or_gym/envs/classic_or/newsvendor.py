@@ -62,7 +62,7 @@ class NewsvendorEnv(gym.Env):
             low=np.zeros(self.obs_dim, dtype=np.float32),
             high=np.array(
                 [self.p_max, self.p_max, self.h_max, self.k_max, self.mu_max] +
-                [self.max_order_quantity] * self.lead_time),
+                [self.max_order_quantity] * (self.lead_time + 1)),
             dtype=np.float32)
         self.action_space = spaces.Box(
             low=np.zeros(1), high=np.array([self.max_order_quantity]), 
@@ -75,13 +75,11 @@ class NewsvendorEnv(gym.Env):
         order_qty = max(0, # Ensure order > 0
             min(action, self.max_inventory - self.state[5:].sum())) # Cap inventory
         demand = np.random.poisson(self.mu)
-        inventory = self.state[5:]
         if self.lead_time == 0: # No lead time -> instant fulfillment
             inv_on_hand = order_qty
         else:
             inv_on_hand = inventory[0]
         sales = min(inv_on_hand, demand) * self.price
-        excess_inventory = max(0, inv_on_hand - demand)
         short_inventory = max(0, demand - inv_on_hand)
         purchase_cost = excess_inventory * self.cost * order_qty * \
             self.gamma ** self.lead_time
