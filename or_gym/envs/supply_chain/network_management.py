@@ -369,9 +369,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                                                         except market nodes)
         '''
         t = self.period
-        if type(action) != dict: # convert to dict if a list was given
-            action = {key: action[i] for i, key in enumerate(self.reorder_links)}
-        
+    
         # Place Orders
         for key in action.keys():
             request = round(max(action[key],0)) # force to integer value
@@ -384,13 +382,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 X_supplier = self.X.loc[t,supplier] # request limited by available inventory at beginning of period
                 self.R.loc[t,(supplier, purchaser)] = min(request, X_supplier)
                 self.S.loc[t,(supplier, purchaser)] = min(request, X_supplier)
-            elif supplier in self.factory:
-                C = self.graph.nodes[supplier]['C'] # supplier capacity
-                v = self.graph.nodes[supplier]['v'] # supplier yield
-                X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
-                self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-            
+        
         #Receive deliveries and update inventories
         for j in self.main_nodes:
             #update pipeline inventories
@@ -403,15 +395,9 @@ class NetInvMgmtMasterEnv(gym.Env):
                     delivery = 0
                 incoming += [delivery] #update incoming material
                 self.Y.loc[t+1,(k,j)] = self.Y.loc[t,(k,j)] - delivery + self.R.loc[t,(k,j)]
-
-            #update on-hand inventory
-            if 'v' in self.graph.nodes[j]: #extract production yield
-                v = self.graph.nodes[j]['v']
-            else:
-                v = 1
             outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
             self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
-            
+        
         # demand is realized
         for j in self.retail:
             for k in self.market:
@@ -446,18 +432,14 @@ class NetInvMgmtMasterEnv(gym.Env):
                 OC = self.graph.nodes[j]['o'] / self.graph.nodes[j]['v'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
             else:
                 OC = 0
-            if j in self.retail:
-                UP = np.sum([self.graph.edges[(j,k)]['b'] * self.U.loc[t,(j,k)] for k in self.graph.successors(j)]) #unfulfilled penalty
-            else:
-                UP = 0
             self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
-        
+    
         # update period
         self.period += 1
 
         # set reward (profit from current timestep)
         reward = self.P.loc[t,:].sum()
-        
+    
         # determine if simulation should terminate
         if self.period >= self.num_periods:
             done = True
