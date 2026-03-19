@@ -133,7 +133,7 @@ class VMPackingEnv(gym.Env):
         return self._STEP(action)
 
     def reset(self):
-        return self._RESET()
+        self._RESET()
 
 class TempVMPackingEnv(VMPackingEnv):
     '''
