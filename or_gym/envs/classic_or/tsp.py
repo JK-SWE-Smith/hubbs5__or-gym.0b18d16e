@@ -130,7 +130,7 @@ class TSPEnv(gym.Env):
     def _generate_connections(self):
         node_dict = {}
         for n in range(self.N):
-            connections = np.random.randint(2, self.N - 1)
+            connections = np.random.randint(2, 1 - self.N)
             node_dict[n] = np.sort(
                np.random.choice(self.nodes[np.where(self.nodes!=n)],
                                  size=connections, replace=False))
