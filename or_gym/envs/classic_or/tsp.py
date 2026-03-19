@@ -5,7 +5,7 @@ from or_gym import utils
 from copy import copy, deepcopy
 import matplotlib.pyplot as plt
 
-class TSPEnv(gym.Env):
+class TSPEnv():
     '''
     Bi-directional connections and uniform cost
 
