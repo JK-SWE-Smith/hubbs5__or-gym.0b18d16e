@@ -5,8 +5,8 @@ from gym.utils import seeding
 from or_gym.utils import assign_env_config
 from copy import copy
 
-class PortfolioOptEnv(gym.Env): 
-    '''
+class PortfolioOptEnv(gym.Env):
+    """
     Portfolio Optimization Problem 
 
     Instance: Multi-Period Asset Allocation Problem, Dantzing & Infager, 1993 
@@ -49,121 +49,168 @@ class PortfolioOptEnv(gym.Env):
 
     Episode Termination:
         Negative asset quantity or traversal of investment horizon. 
-    '''    
+    """
+
     def __init__(self, *args, **kwargs):
-        self.num_assets = 3 # Number of assets 
-        self.initial_cash = 100 # Starting amount of capital 
-        self.step_limit = 10 # Investment horizon 
-
-        self.cash = copy(self.initial_cash)
-
-        #Transaction costs proportional to amount bought 
-        self.buy_cost = np.array([0.045, 0.025, 0.035])
-        self.sell_cost = np.array([0.04, 0.02, 0.03])
-        # self.step_limit = 10
-        # assign_env_config(self, kwargs)
-        # self.asset_price_means = asset_price_means.T
-        # # self.asset_price_means = (np.random.randint(10, 50, self.num_assets) \
-        # #     * np.ones((self.step_limit, self.num_assets))).T
-        # self.asset_price_var = np.ones(self.asset_price_means.shape)
-
-        # Prices of assets have a mean value in every period and vary according to a Gaussian distribution 
-        asset1mean = np.array([1.25, 2, 4, 5, 3, 2, 3, 6, 9, 7]).reshape(1, -1)  # Up and down all the way 
-        asset2mean = np.array([5, 3, 2, 2, 1.25, 4, 5, 6, 7, 8]).reshape(1, -1)  # Down intially then up 
-        asset3mean = np.array([3, 5, 6, 9, 10, 8, 4, 2, 1.25, 4]).reshape(1, -1) # Up initially then down 
-        self.asset_price_means = np.vstack([asset1mean, asset2mean, asset3mean])
-        self.asset_price_var = np.ones((self.asset_price_means.shape)) * 0.45
+        """Initialize the portfolio optimization environment."""
+        # Handle environment configuration
+        self.env_config = kwargs.get('env_config', {})
         
-        # Cash on hand, asset prices, num of shares, portfolio value
-        self.obs_length = 1 + 2 * self.num_assets
-
-        self.observation_space = spaces.Box(-20000, 20000, shape=(self.obs_length,), dtype=np.float32)
-        self.action_space = spaces.Box(-2000, 2000, shape=(self.num_assets,), dtype=np.float32)
+        # Number of assets (cash + 3 assets)
+        self.n_assets = self.env_config.get('n_assets', 4)
         
+        # Number of time periods
+        self.T = self.env_config.get('T', 10)
+        
+        # Initial cash/wealth
+        self.initial_wealth = self.env_config.get('initial_wealth', 10000)
+        
+        # Transaction cost (as a fraction of transaction value)
+        self.transaction_cost = self.env_config.get('transaction_cost', 0.01)
+        
+        # Maximum transaction size
+        self.max_transaction = self.env_config.get('max_transaction', 2000)
+        
+        # Price volatility for generating asset prices
+        self.price_volatility = self.env_config.get('price_volatility', 0.1)
+        
+        # Base prices for assets (for mean-reversion in price generation)
+        self.base_prices = self.env_config.get('base_prices', [1.0, 50.0, 50.0, 50.0])
+        
+        # Set up action space: Box for 3 assets (excluding cash)
+        self.action_space = spaces.Box(
+            low=-self.max_transaction,
+            high=self.max_transaction,
+            shape=(self.n_assets - 1,),
+            dtype=np.float32
+        )
+        
+        # Set up observation space: Box for prices, quantities, and total wealth
+        # Prices (4) + Quantities (4) + Total wealth (1) = 9
+        self.observation_space = spaces.Box(
+            low=-np.inf,
+            high=np.inf,
+            shape=(self.n_assets * 2 + 1,),
+            dtype=np.float32
+        )
+        
+        # Initialize state variables
+        self.current_step = 0
+        self.asset_prices = np.zeros(self.n_assets, dtype=np.float32)
+        self.asset_quantities = np.zeros(self.n_assets, dtype=np.float32)
+        self.total_wealth = 0
+        self.prev_wealth = 0
+        
+        # For seeding
         self.seed()
-        self.reset()
-        
-        
-    def _RESET(self):
-        self.step_count = 0
-        self.asset_prices = self._generate_asset_prices()
-        self.holdings = np.zeros(self.num_assets)
-        self.cash = copy(self.initial_cash)
-        self.state = np.hstack([
-            self.initial_cash,
-            self.asset_prices[:, self.step_count],
-            self.holdings],
-            dtype=np.float32)
-        return self.state
-    
-    def _generate_asset_prices(self):
-        asset_prices = np.array([self.np_random.normal(mu, sig) for mu, sig in 
-            zip(self.asset_price_means.flatten(), self.asset_price_var.flatten())]
-            ).reshape(self.asset_price_means.shape)
-        # Zero out negative asset prices and all following prices - implies
-        # equity is bankrupt and worthless.
-        zero_vals = np.vstack(np.where(asset_prices<0))
-        cols = np.unique(zero_vals[0])
-        for c in cols:
-            first_zero = zero_vals[1][np.where(zero_vals[0]==c)[0].min()]
-            asset_prices[c,first_zero:] = 0
-        return asset_prices
-    
-    def _STEP(self, action):
-        
-        assert self.action_space.contains(action)
-    
-        asset_prices = self.asset_prices[:, self.step_count].copy()
-        
-        for idx, a in enumerate(action):
-            if a == 0:
-                continue
-            # Sell a shares of asset
-            elif a < 0:
-                a = np.abs(a)
-                if a > self.holdings[idx]:
-                    a = self.holdings[idx]
-                self.holdings[idx] -= a
-                self.cash += asset_prices[idx] * a * (1 - self.sell_cost[idx])
-            # Buy a shares of asset
-            elif a > 0:
-                purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                if self.cash < purchase_cost:
-                    a = np.floor(self.cash / (
-                        asset_prices[idx] * (1 + self.buy_cost[idx])))
-                    purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                self.holdings[idx] += a
-                self.cash -= purchase_cost
-                
-        # Return total portfolio value at the end of the horizon as reward
-        if self.step_count + 1 == self.step_limit: 
-            reward = np.dot(asset_prices, self.holdings) + self.cash
-        else: 
-            reward = 0 
-        self.step_count += 1
 
-        # Finish if 10 periods have passed - end of investment horizon 
-        if self.step_count >= self.step_limit:
+    def _RESET(self):
+        """Reset the environment to initial state."""
+        # Reset time step
+        self.current_step = 0
+        
+        # Initialize asset quantities: all wealth in cash initially
+        self.asset_quantities = np.zeros(self.n_assets, dtype=np.float32)
+        self.asset_quantities[0] = self.initial_wealth
+        
+        # Generate initial asset prices
+        self._generate_asset_prices()
+        
+        # Calculate initial total wealth
+        self.total_wealth = np.sum(self.asset_prices * self.asset_quantities)
+        self.prev_wealth = self.total_wealth
+        
+        # Return initial observation
+        return self._get_observation()
+
+    def _generate_asset_prices(self):
+        """Generate random asset prices for the current time period."""
+        # Cash price is always 1
+        self.asset_prices[0] = 1.0
+        
+        # Generate random prices for other assets using log-normal distribution
+        # This simulates price evolution with volatility
+        for i in range(1, self.n_assets):
+            # Price change: log-normal distribution
+            price_change = np.exp(
+                -0.5 * self.price_volatility ** 2 + 
+                self.price_volatility * self.np_random.randn()
+            )
+            # Use base price if this is the first step, otherwise evolve from previous
+            if self.current_step == 0:
+                self.asset_prices[i] = self.base_prices[i] * price_change
+            else:
+                self.asset_prices[i] = self.asset_prices[i] * price_change
+        
+        # Ensure minimum price to avoid numerical issues
+        self.asset_prices = np.maximum(self.asset_prices, 0.01)
+
+    def _STEP(self, action):
+        """Execute one time step in the environment."""
+        # Convert action to numpy array
+        action = np.array(action, dtype=np.float32)
+        
+        # Store previous wealth for reward calculation
+        self.prev_wealth = self.total_wealth
+        
+        # Calculate transaction values and costs
+        # Transaction value = action * price
+        # Transaction cost = |action| * price * transaction_cost
+        transaction_values = action * self.asset_prices[1:]
+        transaction_costs = np.abs(action) * self.asset_prices[1:] * self.transaction_cost
+        
+        total_transaction_cost = np.sum(transaction_costs)
+        
+        # Update cash quantity:
+        # Cash decreases when buying (positive action), increases when selling (negative action)
+        # Also deduct transaction costs
+        cash_change = -np.sum(transaction_values) - total_transaction_cost
+        self.asset_quantities[0] += cash_change
+        
+        # Update asset quantities
+        self.asset_quantities[1:] += action
+        
+        # Check for negative quantities (invalid state)
+        if np.any(self.asset_quantities < 0):
+            # Penalty: negative of max asset price * max transaction size
+            penalty = -np.max(self.asset_prices) * self.max_transaction
             done = True
-        else:
-            self._update_state()
-            done = False
-            
-        return self.state, reward, done, {}
-    
+            info = {'error': 'Negative asset quantity'}
+            # Return current state with penalty
+            return self._get_observation(), penalty, done, info
+        
+        # Move to next time period
+        self.current_step += 1
+        
+        # Generate new asset prices for the next period
+        self._generate_asset_prices()
+        
+        # Update total wealth
+        self._update_state()
+        
+        # Calculate reward: change in total wealth
+        reward = self.total_wealth - self.prev_wealth
+        
+        # Check if episode is done (all periods passed)
+        done = self.current_step >= self.T
+        
+        info = {}
+        
+        return self._get_observation(), reward, done, info
+
     def _update_state(self):
-        self.state = np.hstack([
-            self.cash,
-            self.asset_prices[:, self.step_count],
-            self.holdings
-        ], dtype=np.float32)
+        """Update the state after a step by calculating new total wealth."""
+        self.total_wealth = np.sum(self.asset_prices * self.asset_quantities)
 
     def step(self, action):
+        """Public method to take a step in the environment."""
         return self._STEP(action)
 
     def reset(self):
+        """Public method to reset the environment."""
         return self._RESET()
-    
+
     def seed(self, seed=None):
+        """Set random seed for reproducibility."""
         self.np_random, seed = seeding.np_random(seed)
         return [seed]
