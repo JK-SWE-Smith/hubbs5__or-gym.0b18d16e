@@ -110,45 +110,69 @@ class PortfolioOptEnv(gym.Env):
         return asset_prices
     
     def _STEP(self, action):
-        
-        assert self.action_space.contains(action)
+        """TODO: Implement this function"""
+        # Get previous total wealth
+        prev_wealth = self.cash + np.sum(self.holdings * self.asset_prices[:, self.step_count])
     
-        asset_prices = self.asset_prices[:, self.step_count].copy()
+        # Process actions for each asset
+        for i in range(self.num_assets):
+            transaction = action[i]
         
-        for idx, a in enumerate(action):
-            if a == 0:
-                continue
-            # Sell a shares of asset
-            elif a < 0:
-                a = np.abs(a)
-                if a > self.holdings[idx]:
-                    a = self.holdings[idx]
-                self.holdings[idx] -= a
-                self.cash += asset_prices[idx] * a * (1 - self.sell_cost[idx])
-            # Buy a shares of asset
-            elif a > 0:
-                purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                if self.cash < purchase_cost:
-                    a = np.floor(self.cash / (
-                        asset_prices[idx] * (1 + self.buy_cost[idx])))
-                    purchase_cost = asset_prices[idx] * a * (1 + self.buy_cost[idx])
-                self.holdings[idx] += a
-                self.cash -= purchase_cost
-                
-        # Return total portfolio value at the end of the horizon as reward
-        if self.step_count + 1 == self.step_limit: 
-            reward = np.dot(asset_prices, self.holdings) + self.cash
-        else: 
-            reward = 0 
-        self.step_count += 1
-
-        # Finish if 10 periods have passed - end of investment horizon 
-        if self.step_count >= self.step_limit:
-            done = True
-        else:
-            self._update_state()
-            done = False
+            if transaction > 0:  # Buy
+                # Cost includes transaction fee
+                cost = transaction * self.asset_prices[i, self.step_count]
+                transaction_cost = cost * self.buy_cost[i]
+                total_cost = cost + transaction_cost
             
+                if self.cash >= total_cost:
+                    self.cash -= total_cost
+                    self.holdings[i] += transaction
+                else:
+                    # Not enough cash, buy what we can
+                    max_buy = self.cash / (self.asset_prices[i, self.step_count] * (1 + self.buy_cost[i]))
+                    self.cash = 0
+                    self.holdings[i] += max_buy
+                
+            elif transaction < 0:  # Sell
+                # Can only sell what we have
+                sell_amount = min(-transaction, self.holdings[i])
+                revenue = sell_amount * self.asset_prices[i, self.step_count]
+                transaction_cost = revenue * self.sell_cost[i]
+                self.cash += revenue - transaction_cost
+                self.holdings[i] -= sell_amount
+    
+        # Check for negative holdings - episode ends with penalty
+        if np.any(self.holdings < 0):
+            reward = -np.max(self.asset_prices[:, self.step_count]) * 2000
+            done = True
+            current_wealth = self.cash + np.sum(self.holdings * self.asset_prices[:, self.step_count])
+        else:
+            # Advance time step
+            self.step_count += 1
+        
+            # Check if we've reached the end of the investment horizon
+            done = self.step_count >= self.step_limit
+        
+            # Get current prices (use last prices if at end)
+            if self.step_count < self.step_limit:
+                current_prices = self.asset_prices[:, self.step_count]
+            else:
+                current_prices = self.asset_prices[:, -1]
+        
+            # Calculate current total wealth
+            current_wealth = self.cash + np.sum(self.holdings * current_prices)
+        
+            # Reward is change in wealth
+            reward = current_wealth - prev_wealth
+    
+        # Update state to include total wealth (9 elements total)
+        self.state = np.hstack([
+            self.cash,
+            self.asset_prices[:, self.step_count] if self.step_count < self.step_limit else self.asset_prices[:, -1],
+            self.holdings,
+            current_wealth
+        ], dtype=np.float32)
+    
         return self.state, reward, done, {}
     
     def _update_state(self):
