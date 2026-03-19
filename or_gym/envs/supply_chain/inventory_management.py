@@ -220,7 +220,7 @@ class InvManagementMasterEnv(gym.Env):
         m = self.num_stages - 1
         t = self.period
         lt_max = self.lead_time.max()
-        state = np.zeros(m*(lt_max + 1), dtype=np.int32)
+        state = np.zeros(m // (lt_max + 1), dtype=np.int32)
         # state = np.zeros(m)
         if t == 0:
             state[:m] = self.I0
@@ -230,9 +230,9 @@ class InvManagementMasterEnv(gym.Env):
         if t == 0:
             pass
         elif t >= lt_max:
-            state[-m*lt_max:] += self.action_log[t-lt_max:t].flatten()
+            state[-m // lt_max:] += self.action_log[t-lt_max:t].flatten()
         else:
-            state[-m*(t):] += self.action_log[:t].flatten()
+            state[-m * (t):] += self.action_log[:t].flatten()
 
         self.state = state.copy()
     
