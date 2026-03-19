@@ -217,15 +217,9 @@ class VehicleRoutingEnv(gym.Env):
         self._generate_orders()
 
     def _remove_orders(self):
-        # Remove orders if they're over due
-        orders_to_delete = []
         for k, v in self.order_dict.items():
             if v['Time'] >= self.order_promise:
                 if v['Status'] >= 2:
-                    # Apply penalty and remove associated rewards
-                    self.reward -= (self.order_miss_penalty +
-                                    v['Value'] * (v['Status'] == 2)/3 +
-                                    v['Value'] * (v['Status'] == 3) * 2/3)
                     self.late_penalty += self.order_miss_penalty
                 if v['Status'] == 3:
                     self.vehicle_capacity -= 1
