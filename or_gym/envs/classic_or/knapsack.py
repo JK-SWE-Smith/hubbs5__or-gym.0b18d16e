@@ -65,7 +65,7 @@ class KnapsackEnv(gym.Env):
         self.set_seed()
 
         obs_space = spaces.Box(
-            0, self.max_weight, shape=(2*self.N + 1,), dtype=np.int32)
+            0, self.max_weight, shape=(2*self.N,), dtype=np.int32)
         self.action_space = spaces.Discrete(self.N)
         if self.mask:
             self.observation_space = spaces.Dict({
@@ -76,7 +76,7 @@ class KnapsackEnv(gym.Env):
         else:
             self.observation_space = spaces.Box(
                 0, self.max_weight, shape=(2, self.N + 1), dtype=np.int32)
-        
+    
         self.reset()
         
     def _STEP(self, item):
