@@ -155,18 +155,18 @@ class BinPackingEnv(gym.Env):
                     shape=(self.bin_capacity,),
                     dtype=np.uint8),
                 'state': spaces.Box(
-                    low=np.array([0] * (1 + self.bin_capacity)),
+                    low=np.array([0] * self.bin_capacity),
                     high=np.array([self.step_limit] * self.bin_capacity +
                         [max(self.item_sizes)]),
                     dtype=np.uint32)
             })
         else:
             self.observation_space = spaces.Box(
-                low=np.array([0] * (1 + self.bin_capacity)),
+                low=np.array([0] * self.bin_capacity),
                 high=np.array([self.step_limit] * self.bin_capacity + 
                     [max(self.item_sizes)]),
                 dtype=np.uint32)
-        
+    
         self.action_space = spaces.Discrete(self.bin_capacity)
 
     def _check_settings(self):
