@@ -80,20 +80,6 @@ class KnapsackEnv(gym.Env):
         self.reset()
         
     def _STEP(self, item):
-        # Check that item will fit
-        if self.item_weights[item] + self.current_weight <= self.max_weight:
-            self.current_weight += self.item_weights[item]
-            reward = self.item_values[item]
-            self._collected_items.append(item)
-            if self.current_weight == self.max_weight:
-                done = True
-            else:
-                done = False
-        else:
-            # End trial if over weight
-            reward = self.over_packed_penalty
-            done = True
-            
         self._update_state()
         return self.state, reward, done, {}
     
