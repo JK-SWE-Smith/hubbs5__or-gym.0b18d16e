@@ -271,8 +271,12 @@ class BinaryKnapsackEnv(KnapsackEnv):
         if self.randomize_params_on_reset:
             self.item_weights = np.random.randint(1, 100, size=self.N)
             self.item_values = np.random.randint(0, 100, size=self.N)
+            self.item_limits = np.random.randint(0, 2, size=self.N, dtype=np.int32)
+        else:
+            self.item_limits = self.item_limits_init.copy()
+    
         self.current_weight = 0
-        self.item_limits = np.ones(self.N, dtype=np.int32)
+        self._collected_items.clear()
         self._update_state()
         return self.state
 
