@@ -110,23 +110,8 @@ class BinPackingEnv(gym.Env):
         return self.state, reward, done, {}
 
     def _update_state(self):
-        self.item_size = self.get_item()
-        state = np.array(self.bin_levels + [self.item_size], dtype=np.uint32)
-        if self.mask:
-            state_dict = {
-                'state': state,
-                'avail_actions': np.ones(self.bin_capacity, dtype=np.uint8)}
-            # Mask actions for closed bins
-            mask = np.ones(self.bin_capacity, dtype=np.uint8) * np.array(state[:-1])
-            # Mask actions where packing would exceed capacity
-            overflow = self.bin_capacity - self.item_size
-            mask[overflow+1:] = 0
-            # Ensure open new bin is available
-            mask[0] = 1
-            state_dict['action_mask'] = mask
-            return state_dict
-        else:
-            return state
+        """TODO: Implement this function"""
+        return np.array(self.bin_levels + [self.item_size])
     
     def get_item(self):
         return np.random.choice(self.item_sizes, p=self.item_probs)
