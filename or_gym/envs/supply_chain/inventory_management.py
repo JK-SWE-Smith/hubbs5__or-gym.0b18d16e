@@ -11,7 +11,7 @@ from scipy.stats import *
 from or_gym.utils import assign_env_config
 from collections import deque
 
-class InvManagementMasterEnv(gym.Env):
+class InvManagementMasterEnv():
     '''
     The supply chain environment is structured as follows:
     
