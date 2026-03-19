@@ -129,20 +129,6 @@ class TSPEnv(gym.Env):
         
     def _generate_connections(self):
         node_dict = {}
-        for n in range(self.N):
-            connections = np.random.randint(2, self.N - 1)
-            node_dict[n] = np.sort(
-               np.random.choice(self.nodes[np.where(self.nodes!=n)],
-                                 size=connections, replace=False))
-        # Get unique, bi-directional connections
-        for k, v in node_dict.items():
-            for k1, v1 in node_dict.items():
-                if k == k1:
-                    continue
-                if k in v1 and k1 not in v:
-                    v = np.append(v, k1)
-
-            node_dict[k] = np.sort(v.copy())
         self.node_dict = deepcopy(node_dict)
         self._generate_adjacency_matrix()
     
