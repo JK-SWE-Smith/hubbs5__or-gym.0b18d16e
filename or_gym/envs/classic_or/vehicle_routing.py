@@ -144,10 +144,10 @@ class VehicleRoutingEnv(gym.Env):
         elif action <= 3 * self.max_orders:
             self.deliver_order(action)
         elif action <= 3 * self.max_orders + self.n_restaurants:
-            self.return_to_restaurant(action)
-        else:
             raise Exception(
                 f"Selected action ({action}) outside of action space.")
+        else:
+            self.return_to_restaurant(action)
 
         self.state = self._update_state()
 
