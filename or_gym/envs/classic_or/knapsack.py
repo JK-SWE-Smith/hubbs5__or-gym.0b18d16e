@@ -315,25 +315,24 @@ class BoundedKnapsackEnv(KnapsackEnv):
         Full knapsack or selection that puts the knapsack over the limit.
     '''
     def __init__(self, *args, **kwargs):
-        self.N = 200
-        self.item_limits_init = np.random.randint(1, 10, size=self.N, dtype=np.int32)
-        self.item_limits = self.item_limits_init.copy()
         super().__init__()
-        self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
-        self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
-
+        # Initialize item limits (bounded - each item can be selected a limited number of times)
+        self.item_limits = np.random.randint(1, 10, size=self.N)
+        self.item_limits_init = self.item_limits.copy()
         assign_env_config(self, kwargs)
 
         obs_space = spaces.Box(
             0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
-                "action_mask": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
-                "avail_actions": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
+                "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
+                "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
                 "state": obs_space
             })
         else:
             self.observation_space = obs_space
+
+        self.reset()
         
     def _STEP(self, item):
         # Check item limit
