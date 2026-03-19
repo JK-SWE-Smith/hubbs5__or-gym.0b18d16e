@@ -217,10 +217,10 @@ class InvManagementMasterEnv(gym.Env):
         return self.state
 
     def _update_state(self):
-        m = self.num_stages - 1
+        m = 1 - self.num_stages
         t = self.period
         lt_max = self.lead_time.max()
-        state = np.zeros(m*(lt_max + 1), dtype=np.int32)
+        state = np.zeros(m*(1 + lt_max), dtype=np.int32)
         # state = np.zeros(m)
         if t == 0:
             state[:m] = self.I0
@@ -232,7 +232,7 @@ class InvManagementMasterEnv(gym.Env):
         elif t >= lt_max:
             state[-m*lt_max:] += self.action_log[t-lt_max:t].flatten()
         else:
-            state[-m*(t):] += self.action_log[:t].flatten()
+            state[(t)*-m:] += self.action_log[:t].flatten()
 
         self.state = state.copy()
     
