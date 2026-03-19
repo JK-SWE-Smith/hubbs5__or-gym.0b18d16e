@@ -71,64 +71,72 @@ class VehicleRoutingEnv(gym.Env):
     '''
 
     def __init__(self, *args, **kwargs):
-        self.n_restaurants = 2
-        self.max_orders = 10
-        self.order_prob = 0.5
-        self.vehicle_capacity = 4
-        self.grid = (5, 5)
-        self.order_promise = 60
-        self.order_timeout_prob = 0.15
-        self.num_zones = 4
-        self.order_probs_per_zone = [0.1, 0.5, 0.3, 0.1]
-        self.order_reward_min = [8, 5, 2, 1]
-        self.order_reward_max = [12, 8, 5, 3]
-        self.half_norm_scale_reward_per_zone = [0.5, 0.5, 0.5, 0.5]
-        self.penalty_per_timestep = 0.1
-        self.penalty_per_move = 0.1
-        self.order_miss_penalty = 50
-        self.step_limit = 1000
-        self.mask = False
-        self.info = {}
-
-        assign_env_config(self, kwargs)
-        self._order_nums = np.arange(self.max_orders)
-        self.loc_permutations = [(x, y) for x in range(self.grid[0])
-                                 for y in range(self.grid[1])]
-        self.action_dim = 1 + 3 * self.max_orders + self.n_restaurants
-        self.obs_dim = 2 * self.n_restaurants + 4 + 6 * self.max_orders
-        box_low = np.zeros(self.obs_dim)
-        box_high = np.hstack([
-            np.repeat(
-                max(self.grid), 2 * self.n_restaurants + 2),  # Locations 0-5
-            np.repeat(self.vehicle_capacity, 2),  # Vehicle capacities 6-7
-            np.tile(np.hstack([4, self.n_restaurants, self.grid,
-                               self.order_promise, max(self.order_reward_max)]), self.max_orders)
-        ])
-
-        if self.mask:
-            self.observation_space = spaces.Dict({
-                'action_mask': spaces.Box(
-                    low=np.zeros(self.action_dim),
-                    high=np.ones(self.action_dim),
-                    dtype=np.uint8),
-                'avail_actions': spaces.Box(
-                    low=np.zeros(self.action_dim),
-                    high=np.ones(self.action_dim),
-                    dtype=np.uint8),
-                'state': spaces.Box(
-                    low=box_low,
-                    high=box_high,
-                    dtype=np.float16)
-            })
-        else:
-            self.observation_space = spaces.Box(
-                low=box_low,
-                high=box_high,
-                dtype=np.float16)
-
-        self.action_space = spaces.Discrete(self.action_dim)
-
-        self.reset()
+            """TODO: Implement this function"""
+            # Assign environment configuration
+            self.env_config = kwargs.get('env_config', {})
+            assign_env_config(self.env_config, self.__dict__)
+        
+            # Set default parameters
+            self.max_orders = self.env_config.get('max_orders', 10)
+            self.n_restaurants = self.env_config.get('n_restaurants', 5)
+            self.grid = self.env_config.get('grid_size', [8, 8])
+            self.step_limit = self.env_config.get('step_limit', 1000)
+            self.penalty_per_move = self.env_config.get('penalty_per_move', 0.5)
+            self.order_miss_penalty = self.env_config.get('order_miss_penalty', 10)
+            self.order_promise = self.env_config.get('order_promise', 60)
+            self.vehicle_capacity = self.env_config.get('vehicle_capacity', 3)
+            self.order_prob = self.env_config.get('order_prob', 0.3)
+            self.order_timeout_prob = self.env_config.get('order_timeout_prob', 0.05)
+            self.num_zones = self.env_config.get('num_zones', 4)
+            self.mask = self.env_config.get('mask', False)
+        
+            # Zone-based order probabilities
+            self.order_probs_per_zone = self.env_config.get('order_probs_per_zone', 
+                np.ones(self.num_zones) / self.num_zones)
+        
+            # Order reward parameters per zone
+            self.order_reward_min = self.env_config.get('order_reward_min', 
+                np.zeros(self.num_zones) + 5)
+            self.order_reward_max = self.env_config.get('order_reward_max', 
+                np.ones(self.num_zones) * 20)
+            self.half_norm_scale_reward_per_zone = self.env_config.get(
+                'half_norm_scale_reward_per_zone', 
+                np.ones(self.num_zones) * 3)
+        
+            # Generate all possible locations in the grid
+            self.loc_permutations = [[i, j] for i in range(self.grid[0] + 1) 
+                                     for j in range(self.grid[1] + 1)]
+        
+            # Order number tracking
+            self._order_nums = np.arange(self.max_orders)
+        
+            # Action dimension
+            self.action_dim = 3 * self.max_orders + self.n_restaurants + 1
+        
+            # Define action and observation spaces
+            self.action_space = spaces.Discrete(self.action_dim)
+        
+            # Observation space size calculation:
+            # restaurant_loc: 2 * n_restaurants
+            # driver_loc: 2
+            # vehicle_load, vehicle_capacity: 2
+            # order_array: max_orders * 6
+            obs_dim = 2 * self.n_restaurants + 2 + 2 + self.max_orders * 6
+            self.observation_space = spaces.Box(low=-np.inf, high=np.inf, 
+                                                 shape=(obs_dim,), dtype=np.float16)
+        
+            # Initialize state variables
+            self.step_count = 0
+            self.vehicle_load = 0
+            self.order_dict = {}
+            self.reward = 0
+            self.late_penalty = 0
+            self.info = {}
+        
+            # Randomize locations and generate initial state
+            self.randomize_locations()
+            self.zone_loc = self._get_zones()
+            self.state = self._update_state()
 
     def _STEP(self, action):
         done = False
