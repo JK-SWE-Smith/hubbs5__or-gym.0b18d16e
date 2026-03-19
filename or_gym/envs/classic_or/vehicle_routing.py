@@ -211,36 +211,6 @@ class VehicleRoutingEnv(gym.Env):
         self._go_to_destination(restaurant_loc)
         self.reward -= self.penalty_per_move
 
-    def _update_orders(self):
-        self._update_order_times()
-        self._remove_orders()
-        self._generate_orders()
-
-    def _remove_orders(self):
-        # Remove orders if they're over due
-        orders_to_delete = []
-        for k, v in self.order_dict.items():
-            if v['Time'] >= self.order_promise:
-                if v['Status'] >= 2:
-                    # Apply penalty and remove associated rewards
-                    self.reward -= (self.order_miss_penalty +
-                                    v['Value'] * (v['Status'] == 2)/3 +
-                                    v['Value'] * (v['Status'] == 3) * 2/3)
-                    self.late_penalty += self.order_miss_penalty
-                if v['Status'] == 3:
-                    self.vehicle_capacity -= 1
-                orders_to_delete.append(k)
-
-            elif v['Status'] == 4:
-                orders_to_delete.append(k)
-
-            # Probabalistically remove open orders
-            elif v['Status'] == 1 and np.random.random() < self.order_timeout_prob:
-                orders_to_delete.append(k)
-
-        for k in orders_to_delete:
-            del self.order_dict[k]
-
     def _update_state(self):
         self._update_orders()
         # Placeholder for order data
@@ -341,9 +311,6 @@ class VehicleRoutingEnv(gym.Env):
         self.restaurant_loc = random.sample(
             self.loc_permutations, self.n_restaurants)
 
-    def _place_driver(self):
-        self.driver_loc = list(random.sample(self.loc_permutations, 1)[0])
-
     def _move_driver(self, direction):
         if direction is None:
             return None
@@ -388,14 +355,6 @@ class VehicleRoutingEnv(gym.Env):
         print('direction ',direction)
         self._move_driver(direction)
 
-    def _get_num_spaces_per_zone(self):
-        total_spaces = self.grid[0] * self.grid[1]
-        spaces_per_zone = np.array([np.floor(total_spaces / self.num_zones)
-                                    for i in range(self.num_zones)])
-        for i in range(total_spaces % self.num_zones):
-            spaces_per_zone[i] += 1
-        return spaces_per_zone.astype(int)
-
     def _get_zones(self):
         # Slices the grid into zones by row
         spaces_per_zone = self._get_num_spaces_per_zone()
@@ -419,6 +378,3 @@ class VehicleRoutingEnv(gym.Env):
 
     def step(self, action):
         return self._STEP(action)
-
-    def reset(self):
-        return self._RESET()
