@@ -174,9 +174,6 @@ class VehicleRoutingEnv(gym.Env):
     def pickup_order(self, action):
         order_idx = action - self.max_orders - 1
         if order_idx not in self.order_dict.keys():
-            # Invalid action, do nothing
-            pass
-        else:
             restaurant = self.order_dict[order_idx]['RestaurantID']
             restaurant_loc = self.restaurant_loc[restaurant]
             self._go_to_destination(restaurant_loc)
@@ -187,6 +184,9 @@ class VehicleRoutingEnv(gym.Env):
                     self.order_dict[order_idx]['Status'] = 3
                     self.vehicle_load += 1
                     self.reward += self.order_dict[order_idx]['Value'] / 3
+        else:
+            # Invalid action, do nothing
+            pass
 
     def deliver_order(self, action):
         order_idx = action - 2 * self.max_orders - 1
