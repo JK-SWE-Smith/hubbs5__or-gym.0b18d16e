@@ -14,7 +14,7 @@ from or_gym.utils import assign_env_config
 from collections import deque
 import matplotlib.pyplot as plt
 
-class NetInvMgmtMasterEnv(gym.Env):
+class NetInvMgmtMasterEnv():
     '''
     The supply network environment is structured as follows:
     
