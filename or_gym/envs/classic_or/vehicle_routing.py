@@ -238,9 +238,6 @@ class VehicleRoutingEnv(gym.Env):
             elif v['Status'] == 1 and np.random.random() < self.order_timeout_prob:
                 orders_to_delete.append(k)
 
-        for k in orders_to_delete:
-            del self.order_dict[k]
-
     def _update_state(self):
         self._update_orders()
         # Placeholder for order data
