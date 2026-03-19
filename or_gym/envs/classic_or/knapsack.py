@@ -266,15 +266,6 @@ class BinaryKnapsackEnv(KnapsackEnv):
     def sample_action(self):
         return np.random.choice(
             self.item_numbers[np.where(self.item_limits!=0)])
-    
-    def _RESET(self):
-        if self.randomize_params_on_reset:
-            self.item_weights = np.random.randint(1, 100, size=self.N)
-            self.item_values = np.random.randint(0, 100, size=self.N)
-        self.current_weight = 0
-        self.item_limits = np.ones(self.N, dtype=np.int32)
-        self._update_state()
-        return self.state
 
 class BoundedKnapsackEnv(KnapsackEnv):
     '''
