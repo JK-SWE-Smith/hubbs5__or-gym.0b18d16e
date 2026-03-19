@@ -318,20 +318,39 @@ class VehicleRoutingEnv(gym.Env):
                 order_num += 1
 
     def _get_order_from_zone(self, zone, n):
+        """Generate an order from a specific zone"""
+        # Get random delivery location from the zone
         delivery_loc = random.choice(self.zone_loc[zone])
-        restaurant_idx = np.random.choice(self.n_restaurants)
-        value = truncnorm.rvs(0,
-                              (self.order_reward_max[zone] -
-                               self.order_reward_min[zone])
-                              / self.half_norm_scale_reward_per_zone[zone],
-                              self.order_reward_min[zone],
-                              self.half_norm_scale_reward_per_zone[zone])
-        return {'Number': n,
-                'Status': 1,
-                'RestaurantID': restaurant_idx,
-                'DeliveryLoc': delivery_loc,
-                'Time': 0,
-                'Value': value}
+    
+        # Select random restaurant
+        restaurant_id = random.randint(0, self.n_restaurants - 1)
+    
+        # Generate order value using truncated normal distribution
+        # The distribution is centered around the zone's reward range
+        reward_min = self.order_reward_min[zone]
+        reward_max = self.order_reward_max[zone]
+        scale = self.half_norm_scale_reward_per_zone[zone]
+    
+        # Use truncnorm to sample from half-normal distribution
+        # Standard normal bounds for truncation
+        a = (reward_min - reward_max) / scale  # lower bound
+        b = (reward_max - reward_min) / scale  # upper bound (effectively)
+    
+        # Sample from truncated normal and shift to reward range
+        value = truncnorm.rvs(a, b, loc=reward_max, scale=scale)
+    
+        # Ensure value is within bounds
+        value = max(reward_min, min(reward_max, value))
+    
+        order = {
+            'Status': 1,  # Open
+            'RestaurantID': restaurant_id,
+            'DeliveryLoc': delivery_loc,
+            'Value': value,
+            'Time': 0
+        }
+    
+        return order
 
     def randomize_locations(self):
         self._place_restaurants()
