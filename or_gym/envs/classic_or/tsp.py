@@ -278,8 +278,6 @@ class TSPDistCost(TSPEnv):
         return np.vstack([np.random.rand(self.N), np.random.rand(self.N)])
 
     def _get_distance_matrix(self):
-        # Distance matrix
-        distance_matrix = np.zeros((self.N, self.N))
         for i in range(self.N):
             # Take advantage of symmetrical matrix
             for j in range(self.N):
@@ -287,8 +285,10 @@ class TSPDistCost(TSPEnv):
                     continue
                 d = self._get_node_distance(self.coords[:, i], self.coords[:, j])
                 distance_matrix[i, j] += d
-                
+            
         distance_matrix += distance_matrix.T
+        # Distance matrix
+        distance_matrix = np.zeros((self.N, self.N))
         return distance_matrix
 
     def _update_state(self):
