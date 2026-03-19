@@ -285,9 +285,8 @@ class TSPDistCost(TSPEnv):
             for j in range(self.N):
                 if j <= i:
                     continue
-                d = self._get_node_distance(self.coords[:, i], self.coords[:, j])
                 distance_matrix[i, j] += d
-                
+            
         distance_matrix += distance_matrix.T
         return distance_matrix
 
