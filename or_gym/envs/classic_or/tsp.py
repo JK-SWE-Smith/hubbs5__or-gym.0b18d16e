@@ -6,7 +6,7 @@ from copy import copy, deepcopy
 import matplotlib.pyplot as plt
 
 class TSPEnv(gym.Env):
-    '''
+    """
     Bi-directional connections and uniform cost
 
     This version of the TSP uses a sparse graph with uniform cost.
@@ -42,17 +42,22 @@ class TSPEnv(gym.Env):
     Episode Termination:
         All nodes have been visited or the maximimum number of steps (2N)
         have been reached.
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
+        """TODO: Implement this function"""
         self.N = 50
-        self.move_cost = -1
         self.invalid_action_cost = -100
         self.mask = False
+        self.connection_prob = 0.5  # Probability of connection between nodes
+        self.move_cost = 1  # Uniform cost for valid moves
         utils.assign_env_config(self, kwargs)
-
+        
         self.nodes = np.arange(self.N)
-        self.step_limit = 2*self.N
-        self.obs_dim = 1+self.N**2
+        self.coords = self._generate_coordinates()
+        self.adjacency_matrix = self._generate_adjacency_matrix()
+        
+        self.obs_dim = 1 + self.N
         obs_space = spaces.Box(-1, self.N, shape=(self.obs_dim,), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
@@ -62,126 +67,138 @@ class TSPEnv(gym.Env):
             })
         else:
             self.observation_space = obs_space
+
         self.action_space = spaces.Discrete(self.N)
         
         self.reset()
-        
+
     def _STEP(self, action):
         done = False
-        connections = self.node_dict[self.current_node]
-        # Invalid action
-        if action not in connections:
+        # Check if the action is valid (connection exists)
+        if self.adjacency_matrix[self.current_node, action] == 0:
+            # Invalid connection
             reward = self.invalid_action_cost
-        # Move to new node
+            done = True
         else:
-            self.current_node = action
+            # Valid move
             reward = self.move_cost
-            self.visit_log[self.current_node] += 1
+            self.current_node = action
+            self.visit_log[self.current_node] = 1
             
         self.state = self._update_state()
         self.step_count += 1
-        # See if all nodes have been visited
-        unique_visits = sum([1 if v > 0 else 0 
-            for v in self.visit_log.values()])
-        if unique_visits >= self.N:
+        
+        # Check if all nodes have been visited
+        unique_visits = self.visit_log.sum()
+        if unique_visits == self.N:
             done = True
-            reward += 1000
-        if self.step_count >= self.step_limit:
+        
+        # Check if maximum steps reached
+        if self.step_count >= 2 * self.N:
             done = True
             
         return self.state, reward, done, {}
-        
+
     def _RESET(self):
         self.step_count = 0
-        self._generate_connections()
         self.current_node = np.random.choice(self.nodes)
-        self.visit_log = {n: 0 for n in self.nodes}
-        self.visit_log[self.current_node] += 1
+        self.visit_log = np.zeros(self.N)
+        self.visit_log[self.current_node] = 1
         
         self.state = self._update_state()
         return self.state
-        
-    def _update_state(self):
-        node_connections = self.adjacency_matrix.copy()
-        # Set value to 1 for existing, un-visited nodes
-        # Set value to -1 for existing, visited nodes
-        # Set value to 0 if connection doesn't exist
-        visited = np.array([bool(min(v, 1))
-            for v in self.visit_log.values()])
-        node_connections[:, visited] = -1
-        node_connections[np.where(self.adjacency_matrix==0)] = 0
 
-        connections = node_connections.flatten().astype(int)
-        obs = np.hstack([self.current_node, connections], dtype=np.int32)
+    def _update_state(self):
+        mask = np.where(self.visit_log == 0, 0, 1)
+        # For TSPEnv, we also want to mask non-existent connections
+        if self.current_node is not None:
+            connection_mask = self.adjacency_matrix[self.current_node].astype(np.int8)
+            mask = mask * connection_mask
+        
+        obs = np.hstack([self.current_node, mask])
         if self.mask:
-            mask = node_connections[self.current_node]
-            # mask = np.array([1 if c==1 and v==0 else 0 
-            #     for c, v in zip(cons_from_node, self.visit_log.values())])
             state = {
+                "avail_actions": np.ones(self.N),
                 "action_mask": mask,
-                "avail_actions": np.ones(self.N, dtype=np.uint8),
-                "state": obs,
+                "state": obs
             }
         else:
             state = obs.copy()
-
         return state
-        
-    def _generate_connections(self):
-        node_dict = {}
-        for n in range(self.N):
-            connections = np.random.randint(2, self.N - 1)
-            node_dict[n] = np.sort(
-               np.random.choice(self.nodes[np.where(self.nodes!=n)],
-                                 size=connections, replace=False))
-        # Get unique, bi-directional connections
-        for k, v in node_dict.items():
-            for k1, v1 in node_dict.items():
-                if k == k1:
-                    continue
-                if k in v1 and k1 not in v:
-                    v = np.append(v, k1)
 
-            node_dict[k] = np.sort(v.copy())
-        self.node_dict = deepcopy(node_dict)
-        self._generate_adjacency_matrix()
-    
+    def _generate_connections(self):
+        """Generate random sparse connections between nodes"""
+        connections = []
+        for i in range(self.N):
+            for j in range(i + 1, self.N):
+                if np.random.rand() < self.connection_prob:
+                    connections.append((i, j))
+        return connections
+
     def _generate_adjacency_matrix(self):
-        self.adjacency_matrix = np.zeros((self.N, self.N))
-        for k, v in self.node_dict.items():
-            self.adjacency_matrix[k][v] += 1
-        self.adjacency_matrix.astype(int)
-            
+        """Create adjacency matrix from connections"""
+        connections = self._generate_connections()
+        adj = np.zeros((self.N, self.N), dtype=np.int8)
+        for i, j in connections:
+            adj[i, j] = 1
+            adj[j, i] = 1  # Bi-directional
+        return adj
+
     def _generate_coordinates(self):
-        n = np.linspace(0, 2*np.pi, self.N+1)
-        x = np.cos(n)
-        y = np.sin(n)
-        return np.vstack([x, y])
+        """Generate random 2D coordinates for each node"""
+        return np.vstack([np.random.rand(self.N), np.random.rand(self.N)])
 
     def _get_node_distance(self, N0, N1):
-        return np.sqrt(np.power(N0[0] - N1[0], 2) + np.power(N0[1] - N1[1], 2))
-            
+        """Calculate Euclidean distance between two nodes"""
+        if isinstance(N0, (int, np.integer)):
+            N0 = self.coords[:, N0]
+        if isinstance(N1, (int, np.integer)):
+            N1 = self.coords[:, N1]
+        return np.sqrt(np.sum((N0 - N1) ** 2))
+
     def plot_network(self, offset=(0.02, 0.02)):
-        coords = self._generate_coordinates()
-        fig, ax = plt.subplots(figsize=(12,8))
-        ax.scatter(coords[0], coords[1], s=40)
-        for n, c in self.node_dict.items():
-            for k in c:
-                line = np.vstack([coords[:, n], coords[:, k]])
-                dis = self._get_node_distance(line[0], line[1])
-                # dis = np.sqrt(np.power(line[0, 0] - line[1, 0], 2) + 
-                #               np.power(line[0, 1] - line[1, 1], 2))
-                ax.plot(line[:,0], line[:,1], c='g', zorder=-1)
-        #         ax.arrow(line[0, 0], line[0, 1], line[1, 0], line[1, 1])
-            ax.annotate(r"$N_{:d}$".format(n), xy=(line[0]+offset), zorder=2)
-        ax.xaxis.set_visible(False)
-        ax.yaxis.set_visible(False)
-        plt.show()
+        """Plot the network graph"""
+        fig, ax = plt.subplots(figsize=(10, 10))
+        
+        # Plot nodes
+        ax.scatter(self.coords[0], self.coords[1], s=100, zorder=5)
+        
+        # Label nodes
+        for i in range(self.N):
+            ax.annotate(str(i), (self.coords[0, i] + offset[0], 
+                                 self.coords[1, i] + offset[1]),
+                       fontsize=8)
+        
+        # Plot edges
+        for i in range(self.N):
+            for j in range(i + 1, self.N):
+                if self.adjacency_matrix[i, j] == 1:
+                    ax.plot([self.coords[0, i], self.coords[0, j]],
+                           [self.coords[1, i], self.coords[1, j]],
+                           'b-', alpha=0.3, linewidth=1)
+        
+        # Highlight visited nodes
+        visited = np.where(self.visit_log == 1)[0]
+        if len(visited) > 0:
+            ax.scatter(self.coords[0, visited], self.coords[1, visited], 
+                      s=200, c='green', zorder=6, alpha=0.5)
+        
+        # Highlight current node
+        ax.scatter(self.coords[0, self.current_node], self.coords[1, self.current_node],
+                  s=300, c='red', zorder=7, marker='*')
+        
+        ax.set_title(f'TSP Network - Step: {self.step_count}, Visited: {self.visit_log.sum()}/{self.N}')
+        ax.set_xlabel('X')
+        ax.set_ylabel('Y')
+        plt.tight_layout()
+        return fig, ax
 
     def step(self, action):
+        """TODO: Implement this function"""
         return self._STEP(action)
 
     def reset(self):
+        """TODO: Implement this function"""
         return self._RESET()
 
 class TSPDistCost(TSPEnv):
