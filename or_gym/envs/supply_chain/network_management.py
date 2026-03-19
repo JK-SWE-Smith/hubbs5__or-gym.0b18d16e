@@ -168,21 +168,10 @@ class NetInvMgmtMasterEnv(gym.Env):
                                    (8,6,{'L': 0,
                                          'p': 0.200,
                                          'g': 0.000})])
-        
+    
         # add environment configuration dictionary and keyword arguments
         assign_env_config(self, kwargs)
-
-        # Save user_D and sample_path to graph metadata
-        for link in self.user_D.keys():
-            d = self.user_D[link]
-            if np.sum(d) != 0:
-                self.graph.edges[link]['user_D'] = d
-                if link in self.sample_path.keys():
-                    self.graph.edges[link]['sample_path'] = self.sample_path[link]
-            else:
-                # Placeholder to avoid key errors
-                self.graph.edges[link]['user_D'] = 0
-        
+    
         self.num_nodes = self.graph.number_of_nodes()
         self.adjacency_matrix = np.vstack(self.graph.edges())
         # Set node levels
@@ -226,27 +215,13 @@ class NetInvMgmtMasterEnv(gym.Env):
                 assert self.graph.nodes[j]['o'] >= 0, "The operating costs cannot be negative for node {}.".format(j)
             if 'v' in self.graph.nodes[j]:
                 assert self.graph.nodes[j]['v'] > 0 and self.graph.nodes[j]['v'] <= 1, "The production yield must be in the range (0, 1] for node {}.".format(j)
-        for e in self.graph.edges():
-            if 'L' in self.graph.edges[e]:
-                assert self.graph.edges[e]['L'] >= 0, "The lead time joining nodes {} cannot be negative.".format(e)
-            if 'p' in self.graph.edges[e]:
-                assert self.graph.edges[e]['p'] >= 0, "The sales price joining nodes {} cannot be negative.".format(e)
-            if 'b' in self.graph.edges[e]:
-                assert self.graph.edges[e]['b'] >= 0, "The unfulfilled demand costs joining nodes {} cannot be negative.".format(e)
-            if 'g' in self.graph.edges[e]:
-                assert self.graph.edges[e]['g'] >= 0, "The pipeline inventory holding costs joining nodes {} cannot be negative.".format(e)
-            if 'sample_path' in self.graph.edges[e]:
-                assert isinstance(self.graph.edges[e]['sample_path'], bool), "When specifying if a user specified demand joining (retailer, market): {} is sampled from a distribution, sample_path must be a Boolean.".format(e)
-            if 'demand_dist' in self.graph.edges[e]:
-                dist = self.graph.edges[e]['demand_dist'] #extract distribution
-                assert dist.cdf(0,**self.graph.edges[e]['dist_param']), "Wrong parameters passed to the demand distribution joining (retailer, market): {}.".format(e)
         assert self.backlog == False or self.backlog == True, "The backlog parameter must be a boolean."
         assert self.graph.number_of_nodes() >= 2, "The minimum number of nodes is 2. Please try again"
         assert self.alpha>0 and self.alpha<=1, "alpha must be in the range (0, 1]."
-        
+    
         # set random generation seed (unless using user demands)
         self.seed(self.seed_int)
-        
+    
         # action space (reorder quantities for each node for each supplier; list)
         # An action is defined for every node
         num_reorder_links = len(self.reorder_links) 
@@ -371,11 +346,10 @@ class NetInvMgmtMasterEnv(gym.Env):
         t = self.period
         if type(action) != dict: # convert to dict if a list was given
             action = {key: action[i] for i, key in enumerate(self.reorder_links)}
-        
+    
         # Place Orders
         for key in action.keys():
             request = round(max(action[key],0)) # force to integer value
-            supplier = key[0]
             purchaser = key[1]
             if supplier in self.rawmat:
                 self.R.loc[t,(supplier, purchaser)] = request # accept request since supply is unlimited
@@ -389,8 +363,7 @@ class NetInvMgmtMasterEnv(gym.Env):
                 v = self.graph.nodes[supplier]['v'] # supplier yield
                 X_supplier = self.X.loc[t,supplier] # on-hand inventory at beginning of period
                 self.R.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-                self.S.loc[t,(supplier, purchaser)] = min(request, C, v*X_supplier)
-            
+        
         #Receive deliveries and update inventories
         for j in self.main_nodes:
             #update pipeline inventories
@@ -400,9 +373,8 @@ class NetInvMgmtMasterEnv(gym.Env):
                 if t - L >= 0: #check if delivery has arrived
                     delivery = self.R.loc[t-L,(k,j)]
                 else:
-                    delivery = 0
+                    pass
                 incoming += [delivery] #update incoming material
-                self.Y.loc[t+1,(k,j)] = self.Y.loc[t,(k,j)] - delivery + self.R.loc[t,(k,j)]
 
             #update on-hand inventory
             if 'v' in self.graph.nodes[j]: #extract production yield
@@ -411,12 +383,10 @@ class NetInvMgmtMasterEnv(gym.Env):
                 v = 1
             outgoing = 1/v * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #consumed inventory (for requests placed)
             self.X.loc[t+1,j] = self.X.loc[t,j] + np.sum(incoming) - outgoing
-            
+        
         # demand is realized
         for j in self.retail:
             for k in self.market:
-                #read user specified demand. if all zeros, use demand_dist instead.
-                Demand = self.graph.edges[(j,k)]['user_D']
                 if np.sum(Demand) > 0:
                     self.D.loc[t,(j,k)] = Demand[t]
                 else:
@@ -430,7 +400,6 @@ class NetInvMgmtMasterEnv(gym.Env):
                 #satisfy demand up to available level
                 X_retail = self.X.loc[t+1,j] #get inventory at retail before demand was realized
                 self.S.loc[t,(j,k)] = min(D, X_retail) #perform sale
-                self.X.loc[t+1,j] -= self.S.loc[t,(j,k)] #update inventory
                 self.U.loc[t,(j,k)] = D - self.S.loc[t,(j,k)] #update unfulfilled orders
 
         # calculate profit
@@ -443,7 +412,7 @@ class NetInvMgmtMasterEnv(gym.Env):
             else:
                 HC = 0
             if j in self.factory:
-                OC = self.graph.nodes[j]['o'] / self.graph.nodes[j]['v'] * np.sum([self.S.loc[t,(j,k)] for k in self.graph.successors(j)]) #operating costs
+                pass
             else:
                 OC = 0
             if j in self.retail:
@@ -451,13 +420,13 @@ class NetInvMgmtMasterEnv(gym.Env):
             else:
                 UP = 0
             self.P.loc[t,j] = a**t * (SR - PC - OC - HC - UP)
-        
+    
         # update period
         self.period += 1
 
         # set reward (profit from current timestep)
         reward = self.P.loc[t,:].sum()
-        
+    
         # determine if simulation should terminate
         if self.period >= self.num_periods:
             done = True
