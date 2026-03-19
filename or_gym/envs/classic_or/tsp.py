@@ -294,14 +294,6 @@ class TSPDistCost(TSPEnv):
     def _update_state(self):
         mask = np.where(self.visit_log==0, 0 , 1)
         obs = np.hstack([self.current_node, mask])
-        if self.mask:
-            state = {
-                "avail_actions": np.ones(self.N),
-                "action_mask": mask,
-                "state": obs
-            }
-        else:
-            state = obs.copy()
         return state
 
     def step(self, action):
