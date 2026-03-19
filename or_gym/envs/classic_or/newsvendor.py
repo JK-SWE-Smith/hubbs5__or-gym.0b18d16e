@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from or_gym.utils import assign_env_config
 
 class NewsvendorEnv(gym.Env):
-    '''
+    """
     Multi-Period Newsvendor with Lead Times
 
     The MPNV requires meeting stochastic demand by having sufficient
@@ -44,83 +44,153 @@ class NewsvendorEnv(gym.Env):
     Episode Termination:
         Termination occurs after the maximum number of time steps is reached
         (40 by default).
-    '''
+    """
+
     def __init__(self, *args, **kwargs):
-        self.lead_time = 5
-        self.max_inventory = 4000
-        self.max_order_quantity = 2000
-        self.step_limit = 40
-        self.p_max = 100    # Max sale price
-        self.h_max = 5      # Max holding cost
-        self.k_max = 10     # Max lost sales penalty
-        self.mu_max = 200   # Max mean of the demand distribution
-        self.gamma = 1      # Discount factor
-        assign_env_config(self, kwargs)
-
-        self.obs_dim = self.lead_time + 5
-        self.observation_space = spaces.Box(
-            low=np.zeros(self.obs_dim, dtype=np.float32),
-            high=np.array(
-                [self.p_max, self.p_max, self.h_max, self.k_max, self.mu_max] +
-                [self.max_order_quantity] * self.lead_time),
-            dtype=np.float32)
+        """TODO: Implement this function"""
+        # Assign configuration parameters
+        assign_env_config(kwargs, self)
+        
+        # Default parameters
+        self.price = kwargs.get('price', 1.0)
+        self.cost = kwargs.get('cost', 0.5)
+        self.holding_cost = kwargs.get('holding_cost', 0.1)
+        self.lost_sales_penalty = kwargs.get('lost_sales_penalty', 0.1)
+        self.mu = kwargs.get('mu', 10)  # mean demand
+        self.lead_time = kwargs.get('lead_time', 1)
+        self.max_time = kwargs.get('max_time', 40)
+        self.seed = kwargs.get('seed', None)
+        
+        # Set random seed if provided
+        if self.seed is not None:
+            np.random.seed(self.seed)
+        
+        # Action space: order quantity (continuous)
+        # Maximum order is set to 2*mu to allow for high demand periods
         self.action_space = spaces.Box(
-            low=np.zeros(1), high=np.array([self.max_order_quantity]), 
-            dtype=np.float32)
-
-        self.reset()
+            low=0, 
+            high=2 * self.mu, 
+            shape=(1,), 
+            dtype=np.float32
+        )
+        
+        # Observation space: parameters + pipeline inventory
+        # State: (p, c, h, k, mu, x_l, x_l-1, ..., x_1)
+        # where x_l is the order that will arrive in lead_time periods
+        obs_dim = 5 + self.lead_time  # 5 parameters + lead_time pipeline values
+        self.observation_space = spaces.Box(
+            low=-np.inf, 
+            high=np.inf, 
+            shape=(obs_dim,), 
+            dtype=np.float32
+        )
+        
+        # Initialize state variables
+        self.t = 0
+        self.inventory = 0
+        self.pipeline = np.zeros(self.lead_time, dtype=np.float32)
+        
+        self._reset()
 
     def _STEP(self, action):
-        done = False
-        order_qty = max(0, # Ensure order > 0
-            min(action, self.max_inventory - self.state[5:].sum())) # Cap inventory
-        demand = np.random.poisson(self.mu)
-        inventory = self.state[5:]
-        if self.lead_time == 0: # No lead time -> instant fulfillment
-            inv_on_hand = order_qty
+        """Execute one time step of the environment."""
+        # Get order quantity (ensure non-negative)
+        order_quantity = float(np.maximum(action[0], 0))
+        
+        # Add new order to the front of the pipeline
+        # Shift existing orders forward in time
+        self.pipeline = np.roll(self.pipeline, 1)
+        self.pipeline[0] = order_quantity
+        
+        # Receive inventory from orders that have arrived
+        # Orders arrive after lead_time periods
+        if self.lead_time > 0:
+            received = self.pipeline[self.lead_time - 1]
+            self.pipeline[self.lead_time - 1] = 0
         else:
-            inv_on_hand = inventory[0]
-        sales = min(inv_on_hand, demand) * self.price
-        excess_inventory = max(0, inv_on_hand - demand)
-        short_inventory = max(0, demand - inv_on_hand)
-        purchase_cost = excess_inventory * self.cost * order_qty * \
-            self.gamma ** self.lead_time
-        holding_cost = excess_inventory * self.h
-        lost_sales_penalty = short_inventory * self.k
-        reward = sales - purchase_cost - holding_cost - lost_sales_penalty
-
-        # Update state, note inventory on hand expires at each time step
-        new_inventory = np.zeros(self.lead_time)
-        new_inventory[:-1] += inventory[1:]
-        new_inventory[-1] += order_qty
-        self.state = np.hstack([self.state[:5], new_inventory] , dtype=np.float32)
-
-        self.step_count += 1
-        if self.step_count >= self.step_limit:
-            done = True
-        if isinstance(reward, Iterable):
-            # TODO: Sometimes reward is np.array with one entry
-            reward = sum(reward)
-
-        return self.state, reward, done, {}
+            # No lead time, order arrives immediately
+            received = order_quantity
+        
+        # Add received inventory to on-hand inventory
+        self.inventory += received
+        
+        # Generate stochastic demand (Poisson distribution)
+        demand = np.random.poisson(self.mu)
+        
+        # Calculate sales (cannot sell more than demand or inventory)
+        sales = min(self.inventory, demand)
+        
+        # Update inventory
+        self.inventory -= sales
+        
+        # Calculate lost sales (unmet demand)
+        lost_sales = demand - sales
+        
+        # Calculate reward components
+        revenue = sales * self.price
+        purchase_cost = order_quantity * self.cost
+        holding_cost = self.inventory * self.holding_cost
+        penalty = lost_sales * self.lost_sales_penalty
+        
+        # Total reward: revenue - costs - penalties
+        reward = revenue - purchase_cost - holding_cost - penalty
+        
+        # Inventory expires at end of period (unsold inventory is lost)
+        self.inventory = 0
+        
+        # Increment time step
+        self.t += 1
+        
+        # Check termination
+        done = self.t >= self.max_time
+        
+        # Additional info
+        info = {
+            'demand': demand,
+            'sales': sales,
+            'lost_sales': lost_sales,
+            'inventory': self.inventory,
+            'order_quantity': order_quantity,
+            'revenue': revenue,
+            'purchase_cost': purchase_cost,
+            'holding_cost': holding_cost,
+            'penalty': penalty
+        }
+        
+        return self._get_state(), reward, done, info
 
     def _RESET(self):
-        # Randomize costs
-        self.price = max(1, np.random.rand() * self.p_max)
-        self.cost = max(1, np.random.rand() * self.price)
-        self.h = np.random.rand() * min(self.cost, self.h_max)
-        self.k = np.random.rand() * self.k_max
-        self.mu = np.random.rand() * self.mu_max
-        self.state = np.zeros(self.obs_dim, dtype=np.float32)
-        self.state[:5] = np.array([self.price, self.cost, self.h,
-            self.k, self.mu])
-
-        self.step_count = 0
-
-        return self.state
+        """Reset the environment to initial state."""
+        self.t = 0
+        self.inventory = 0
+        self.pipeline = np.zeros(self.lead_time, dtype=np.float32)
+        return self._get_state()
+    
+    def _get_state(self):
+        """Get the current state observation."""
+        # State: (p, c, h, k, mu, x_l, x_l-1, ..., x_1)
+        state = np.array([
+            self.price,
+            self.cost,
+            self.holding_cost,
+            self.lost_sales_penalty,
+            self.mu
+        ], dtype=np.float32)
+        
+        # Add pipeline orders
+        # Pipeline[0] is the most recent order, pipeline[-1] arrives soonest
+        # We want x_l (arrives in lead_time periods) to x_1 (arrives next period)
+        if self.lead_time > 0:
+            # Reverse to get x_l, x_l-1, ..., x_1 order
+            pipeline_state = self.pipeline[::-1]
+            state = np.concatenate([state, pipeline_state])
+        
+        return state
 
     def reset(self):
+        """TODO: Implement this function"""
         return self._RESET()
 
     def step(self, action):
+        """TODO: Implement this function"""
         return self._STEP(action)
