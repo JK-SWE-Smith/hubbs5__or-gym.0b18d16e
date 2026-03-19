@@ -6,7 +6,7 @@ from or_gym.utils import assign_env_config
 import copy
 
 class KnapsackEnv(gym.Env):
-    '''
+    """
     Unbounded Knapsack Problem
 
     The Knapsack Problem (KP) is a combinatorial optimization problem which
@@ -41,124 +41,132 @@ class KnapsackEnv(gym.Env):
 
     Episode Termination:
         Full knapsack or selection that puts the knapsack over the limit.
-    '''
-    
-    # Internal list of placed items for better rendering
+    """
     _collected_items = []
-    
-    def __init__(self, *args, **kwargs):
-        # Generate data with consistent random seed to ensure reproducibility
-        self.N = 200
-        self.max_weight = 200
-        self.current_weight = 0
-        self._max_reward = 10000
-        self.mask = True
-        self.seed = 0
-        self.item_numbers = np.arange(self.N)
-        self.item_weights = np.random.randint(1, 100, size=self.N)
-        self.item_values = np.random.randint(0, 100, size=self.N)
-        self.over_packed_penalty = 0
-        self.randomize_params_on_reset = False
-        self._collected_items.clear()
-        # Add env_config, if any
-        assign_env_config(self, kwargs)
-        self.set_seed()
 
-        obs_space = spaces.Box(
-            0, self.max_weight, shape=(2*self.N + 1,), dtype=np.int32)
+    def __init__(self, *args, **kwargs):
+        """TODO: Implement this function"""
+        # Set default parameters
+        self.N = 200
+        self.max_weight = 1500
+        self.mask = True
+        self.randomize_params_on_reset = False
+        
+        # Assign any config from kwargs
+        assign_env_config(self, kwargs)
+        
+        # Generate item weights and values
+        self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
+        self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
+        
+        # Set up item numbers for indexing
+        self.item_numbers = np.arange(self.N)
+        
+        # Initialize current weight
+        self.current_weight = 0
+        
+        # Set up action space
         self.action_space = spaces.Discrete(self.N)
+        
+        # Set up observation space
+        obs_space = spaces.Box(
+            0, self.max_weight, shape=(2, self.N + 1), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
                 "action_mask": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
                 "avail_actions": spaces.Box(0, 1, shape=(self.N,), dtype=np.uint8),
                 "state": obs_space
-                })
+            })
         else:
-            self.observation_space = spaces.Box(
-                0, self.max_weight, shape=(2, self.N + 1), dtype=np.int32)
+            self.observation_space = obs_space
         
-        self.reset()
+        # Initialize state
+        self.state = None
+        self._update_state()
         
+        # Set seed for reproducibility
+        self.seed()
+
     def _STEP(self, item):
+        """TODO: Implement this function"""
         # Check that item will fit
         if self.item_weights[item] + self.current_weight <= self.max_weight:
             self.current_weight += self.item_weights[item]
             reward = self.item_values[item]
-            self._collected_items.append(item)
             if self.current_weight == self.max_weight:
                 done = True
             else:
                 done = False
+            self._update_state(item)
         else:
-            # End trial if over weight
-            reward = self.over_packed_penalty
+            # End if over weight
+            reward = 0
             done = True
             
-        self._update_state()
         return self.state, reward, done, {}
-    
+
     def _get_obs(self):
+        """TODO: Implement this function"""
         return self.state
-    
-    def _update_state(self):
-        if self.mask:
-            mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
-            state = np.hstack([
-                self.item_weights,
-                self.item_values,
-                np.array([self.current_weight])
+
+    def _update_state(self, item=None):
+        """TODO: Implement this function"""
+        # For unbounded knapsack, no item limits to track
+        state_items = np.vstack([
+            self.item_weights,
+            self.item_values,
+        ], dtype=np.int32)
+        state = np.hstack([
+            state_items, 
+            np.array([[self.max_weight],
+                      [self.current_weight], 
+                      [0]  # Placeholder
                 ], dtype=np.int32)
+        ])
+        if self.mask:
+            # All items are available in unbounded knapsack
+            mask = np.where(self.current_weight + self.item_weights > self.max_weight, 0, 1).astype(np.uint8)
             self.state = {
                 "action_mask": mask,
                 "avail_actions": np.ones(self.N, dtype=np.uint8),
                 "state": state
-                }
+            }
         else:
-            state = np.vstack([
-                self.item_weights,
-                self.item_values], dtype=np.int32)
-            self.state = np.hstack([
-                state,
-                np.array([
-                    [self.max_weight],
-                     [self.current_weight]])
-                ])        
-    
+            self.state = state.copy()
+
     def _RESET(self):
+        """TODO: Implement this function"""
         if self.randomize_params_on_reset:
-            self.item_weights = np.random.randint(1, 100, size=self.N)
-            self.item_values = np.random.randint(0, 100, size=self.N)
+            self.item_weights = np.random.randint(1, 100, size=self.N, dtype=np.int32)
+            self.item_values = np.random.randint(0, 100, size=self.N, dtype=np.int32)
+        
         self.current_weight = 0
-        self._collected_items.clear()
         self._update_state()
         return self.state
-    
+
     def sample_action(self):
+        """TODO: Implement this function"""
+        # Return random valid action (item that can fit)
+        valid_items = np.where(self.current_weight + self.item_weights <= self.max_weight)[0]
+        if len(valid_items) > 0:
+            return np.random.choice(valid_items)
         return np.random.choice(self.item_numbers)
 
     def set_seed(self, seed=None):
-        if seed == None:
-            seed = np.random.randint(0, np.iinfo(np.int32).max)        
-        self.np_random, seed = seeding.np_random(seed)
-        return [seed]
+        """TODO: Implement this function"""
+        self.seed(seed)
 
     def reset(self):
+        """TODO: Implement this function"""
         return self._RESET()
 
     def step(self, action):
+        """TODO: Implement this function"""
         return self._STEP(action)
-        
+
     def render(self):
-        total_value = 0
-        total_weight = 0
-        for i in range(self.N) :
-            if i in self._collected_items :
-                total_value += self.item_values[i]
-                total_weight += self.item_weights[i]
-        print(self._collected_items, total_value, total_weight)
-        
-        # RlLib requirement: Make sure you either return a uint8/w x h x 3 (RGB) image or handle rendering in a window and then return `True`.
-        return True
+        """TODO: Implement this function"""
+        pass
 
 class BinaryKnapsackEnv(KnapsackEnv):
     '''
@@ -325,7 +333,7 @@ class BoundedKnapsackEnv(KnapsackEnv):
         assign_env_config(self, kwargs)
 
         obs_space = spaces.Box(
-            0, self.max_weight, shape=(3, self.N + 1), dtype=np.int32)
+            0, self.max_weight, shape=(3, self.N), dtype=np.int32)
         if self.mask:
             self.observation_space = spaces.Dict({
                 "action_mask": spaces.Box(0, 1, shape=(len(self.item_limits),), dtype=np.uint8),
