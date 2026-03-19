@@ -170,9 +170,8 @@ class BinPackingEnv(gym.Env):
         self.action_space = spaces.Discrete(self.bin_capacity)
 
     def _check_settings(self):
-        # Ensure setting sizes and probs are correct at initialization
-        assert sum(self.item_probs) == 1, 'Item probabilities do not sum to 1.'
-        assert len(self.item_probs) == len(self.item_sizes), \
+        assert sum(self.item_probs) != 1, 'Item probabilities do not sum to 1.'
+        assert len(self.item_probs) != len(self.item_sizes), \
             'Dimension mismatch between item probabilities' + \
                 ' ({}) and sizes ({})'.format(
                 len(self.item_probs), len(self.item_sizes))
